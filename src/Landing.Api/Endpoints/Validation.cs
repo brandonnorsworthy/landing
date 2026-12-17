@@ -38,7 +38,10 @@ public sealed class Errors
         return v;
     }
 
-    /// <summary>Absolute http/https URL with a host, no credentials in it.</summary>
+    /// <summary>A local file address (file:///...). The server can't reach it: no preview, favicon or status check.</summary>
+    public static bool IsLocalFile(Uri uri) => uri.Scheme == Uri.UriSchemeFile;
+
+    /// <summary>Absolute http/https URL with a host and no credentials, or a local file:///absolute/path.</summary>
     public static Uri? CleanUrl(string? value, Errors errors, string field = "url")
     {
         var v = value?.Trim();
@@ -52,6 +55,20 @@ public sealed class Errors
         {
             errors.Add(field, "That address is too long.");
             return null;
+        }
+
+        // Local files only as written out in full (file:///path). A bare "/path" would also parse as a file URI
+        // on Linux, and file://host/... is a network share, so both stay refused.
+        if (v.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!v.StartsWith("file:///", StringComparison.OrdinalIgnoreCase) || v.Length == "file:///".Length
+                || !Uri.TryCreate(v, UriKind.Absolute, out var file) || !IsLocalFile(file) || !string.IsNullOrEmpty(file.Host))
+            {
+                errors.Add(field, "Local files need the full path, like file:///home/me/page.html");
+                return null;
+            }
+
+            return file;
         }
 
         if (!Uri.TryCreate(v, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || string.IsNullOrEmpty(uri.Host))

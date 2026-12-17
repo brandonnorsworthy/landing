@@ -29,13 +29,55 @@ export function ago(iso: string | null, now: number): string | null {
   return `${Math.floor(h / 24)} days ago`
 }
 
-/** URL without the scheme, for the tile's detail line. */
+/** URL without the scheme, for the tile's detail line. Local files show their path. */
 export function displayUrl(url: string): string {
-  return url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  return url.replace(/^(https?:\/\/|file:\/\/)/i, '').replace(/\/$/, '')
+}
+
+/** A file:/// bookmark. Browsers won't open these from a website, so the tile copies the address instead. */
+export function isLocalFile(url: string): boolean {
+  return /^file:/i.test(url)
+}
+
+/** Default name for a local file: its file name, decoded ("index.html"). */
+export function fileName(url: string): string {
+  const last =
+    url
+      .replace(/[?#].*$/, '')
+      .replace(/\/+$/, '')
+      .split('/')
+      .pop() ?? ''
+  try {
+    return decodeURIComponent(last)
+  } catch {
+    return last
+  }
+}
+
+/** Copy text to the clipboard. Falls back to a hidden textarea where the Clipboard API is missing (plain http). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    // execCommand is deprecated but is the only fallback outside a secure context.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return ok
+  }
 }
 
 /** One-line status detail: "checked 24s ago", "slow: 2.4s · checked 24s ago", "down since 3 days ago". */
 export function statusLine(b: Bookmark, now: number, external: boolean, paused: boolean): string {
+  if (isLocalFile(b.url)) return 'local file · click copies the address'
   if (external) return 'no status check for external links'
   const checked = ago(b.lastCheckedAt, now)
   if (!checked) return 'not checked yet'
@@ -47,6 +89,7 @@ export function statusLine(b: Bookmark, now: number, external: boolean, paused: 
 }
 
 export function statusTitle(b: Bookmark, external: boolean): string {
+  if (isLocalFile(b.url)) return 'Local file: click to copy the address, then paste it in the address bar'
   if (external) return 'External link: not status-checked'
   if (!b.lastCheckedAt) return 'Not checked yet'
   const when = new Date(b.lastCheckedAt).toLocaleTimeString([], {

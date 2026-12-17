@@ -93,6 +93,12 @@ public static class BoardEndpoints
         }
 
         var duplicates = await FindDuplicatesAsync(db, url, null, ct);
+        if (Errors.IsLocalFile(url))
+        {
+            // The server can't read files on the visitor's computer; the form names it from the file name.
+            return Results.Ok(new PreviewDto(null, null, duplicates));
+        }
+
         var info = await inspector.InspectAsync(url, ct);
         var dataUrl = info.Favicon is null ? null : $"data:{info.Favicon.ContentType};base64,{Convert.ToBase64String(info.Favicon.Bytes)}";
         return Results.Ok(new PreviewDto(info.Title, dataUrl, duplicates));
@@ -262,7 +268,7 @@ public static class BoardEndpoints
             return error;
         }
 
-        var favicon = input.IconKind == IconKind.Favicon ? (await inspector.InspectAsync(clean!.Url, ct)).Favicon : null;
+        var favicon = input.IconKind == IconKind.Favicon && !Errors.IsLocalFile(clean!.Url) ? (await inspector.InspectAsync(clean.Url, ct)).Favicon : null;
         var now = clock.GetUtcNow();
         var nextSort = group!.Id == 0
             ? 0
@@ -305,7 +311,12 @@ public static class BoardEndpoints
 
         var newUrl = clean!.Url.ToString();
         var urlChanged = !string.Equals(newUrl, bookmark.Url, StringComparison.Ordinal);
-        if (input.IconKind == IconKind.Favicon && (urlChanged || bookmark.Favicon is null))
+        if (Errors.IsLocalFile(clean.Url))
+        {
+            bookmark.Favicon = null;
+            bookmark.FaviconContentType = null;
+        }
+        else if (input.IconKind == IconKind.Favicon && (urlChanged || bookmark.Favicon is null))
         {
             var favicon = (await inspector.InspectAsync(clean.Url, ct)).Favicon;
             bookmark.Favicon = favicon?.Bytes;

@@ -65,7 +65,7 @@ public sealed class LinkProbe(IHttpClientFactory httpFactory, IOptions<StatusChe
     };
 }
 
-/// <summary>Checks every non-external bookmark on a fixed interval and records the result.</summary>
+/// <summary>Checks every non-external, non-file bookmark on a fixed interval and records the result.</summary>
 public sealed class StatusChecker(
     IServiceScopeFactory scopes,
     LinkProbe probe,
@@ -98,7 +98,7 @@ public sealed class StatusChecker(
         {
             var db = scope.ServiceProvider.GetRequiredService<LandingDb>();
             targets = (await db.VisibleBookmarks
-                    .Where(b => b.Group!.Kind == GroupKind.Normal)
+                    .Where(b => b.Group!.Kind == GroupKind.Normal && !b.Url.StartsWith("file:"))
                     .Select(b => new { b.Id, b.Url, b.Status })
                     .ToListAsync(ct))
                 .Select(b => (b.Id, b.Url, b.Status))

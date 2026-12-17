@@ -24,6 +24,7 @@ Current phase: **Phase 1 (Auth)**, not started. Phase 0 shipped to production on
   - Cosmetic idle screen: returns after about 2 minutes idle, one tap dismisses it. Not security.
   - Responsive: phone layout, tile grid on desktop
   - LAN only
+  - Follow-up (v0.3.0, 2026-12-16): the add/edit form keeps the cursor where you type (a board refresh used to pull it back to URL), Enter saves (filling a missing name from the page title, file name, or host), and `file:///` bookmarks
 - [ ] **Phase 1: Auth.** Admin login, anonymous read-only viewing, private tiles hidden from the public. Must be done before any public exposure.
 - [ ] **Phase 2: Live data.** Per-tile detail from each service, one integration at a time (Uptime Kuma, UniFi Protect, Plex, Docker, etc.). System-health and weather widgets.
 - [ ] **Phase 3: Notifications.** Down-app notifications (needs push).
@@ -31,6 +32,7 @@ Current phase: **Phase 1 (Auth)**, not started. Phase 0 shipped to production on
 ## Decisions and design notes
 
 - **One URL per bookmark.** Local DNS resolves the site's names on the home network, so there's no need for separate LAN and external URLs.
+- **Local files (`file:///absolute/path`) are allowed** (2026-12-16), for throwaway pages such as a saved HTML file. Browsers refuse to open `file:` links from a website, so clicking one copies the address to paste into the address bar. The server never reads them: no title, favicon, or status check. They show on every device but only work on the computer that has the file; a per-browser local mode is a later idea.
 - **No-login editing is MVP-only.** It's acceptable because the MVP is LAN-only; auth (Phase 1) must ship before any public exposure.
 - **`private` flag is stored from the start** (not enforced until Phase 1) to avoid a later data migration.
 - **The idle lock screen is cosmetic.** Anyone can tap through it. It is not, and must not be treated as, access control.

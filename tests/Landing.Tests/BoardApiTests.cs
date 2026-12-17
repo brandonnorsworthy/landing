@@ -97,6 +97,10 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
     [InlineData("ftp://files.local/", "url")]
     [InlineData("http://user:pass@192.168.5.1/", "url")]
     [InlineData("", "url")]
+    [InlineData("file://fileserver/share/page.html", "url")]
+    [InlineData("/home/me/page.html", "url")]
+    [InlineData("file:///", "url")]
+    [InlineData("file:page.html", "url")]
     public async Task Rejects_bad_urls(string url, string field)
     {
         var res = await _http.PostAsJsonAsync("/api/bookmarks",
@@ -104,6 +108,29 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         var body = await res.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(body.GetProperty("errors").TryGetProperty(field, out _));
+    }
+
+    [Fact]
+    public async Task Saves_a_local_file_url_without_fetching_it()
+    {
+        const string url = "file:///run/user/1000/doc/2Q3QgPNGkE68zMizEZbPPA/index.html";
+        var res = await _http.PostAsJsonAsync("/api/bookmarks",
+            new BookmarkInput("Artifact", url, null, "local files", IconKind.Favicon, "plum", false, true, false), Json);
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var id = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var saved = (await BoardAsync()).Groups.Single(g => g.Name == "local files").Bookmarks.Single();
+        Assert.Equal(id, saved.Id);
+        Assert.Equal(url, saved.Url);
+        Assert.Equal(IconKind.Initials, saved.IconKind);
+        Assert.Equal(LinkStatus.Unknown, saved.Status);
+
+        var preview = await _http.PostAsJsonAsync("/api/preview", new PreviewInput(url), Json);
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var p = (await preview.Content.ReadFromJsonAsync<PreviewDto>(Json))!;
+        Assert.Null(p.Title);
+        Assert.Null(p.FaviconDataUrl);
+        Assert.Contains(p.Duplicates, d => d.Id == id);
     }
 
     [Fact]
