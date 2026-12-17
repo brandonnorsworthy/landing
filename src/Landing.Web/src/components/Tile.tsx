@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Bookmark, Group } from '../api'
-import { displayUrl, initials, statusLine, statusTitle } from '../util'
+import { displayUrl, initials, isLocalFile, statusLine, statusTitle } from '../util'
 
 export function BookmarkIcon({ b, size }: { b: Bookmark; size: number }) {
   const [broken, setBroken] = useState(false)
@@ -31,6 +31,13 @@ export function BookmarkIcon({ b, size }: { b: Bookmark; size: number }) {
 }
 
 export function StatusDot({ b, external, paused }: { b: Bookmark; external: boolean; paused: boolean }) {
+  if (isLocalFile(b.url)) {
+    return (
+      <span className="ext-arrow" aria-hidden="true">
+        ⎘
+      </span>
+    )
+  }
   if (external) {
     return (
       <span className="ext-arrow" aria-hidden="true">
@@ -56,10 +63,12 @@ interface TileProps {
   paused: boolean
   onEdit: (b: Bookmark) => void
   onMenu: (b: Bookmark, anchor: HTMLElement) => void
+  /** A file:/// tile was clicked: browsers won't open it from a website, so the board copies it instead. */
+  onLocalFile: (b: Bookmark) => void
 }
 
 /** One bookmark. The whole tile is the link. Long-press (touch) or the ⋯ button edits it. */
-export function Tile({ b, group, now, paused, onEdit, onMenu }: TileProps) {
+export function Tile({ b, group, now, paused, onEdit, onMenu, onLocalFile }: TileProps) {
   const external = group.kind === 'external'
   const press = useRef<number | null>(null)
   const longPressed = useRef(false)
@@ -98,6 +107,9 @@ export function Tile({ b, group, now, paused, onEdit, onMenu }: TileProps) {
           if (longPressed.current) {
             e.preventDefault()
             longPressed.current = false
+          } else if (isLocalFile(b.url)) {
+            e.preventDefault()
+            onLocalFile(b)
           }
         }}
       >
@@ -134,12 +146,33 @@ export function Tile({ b, group, now, paused, onEdit, onMenu }: TileProps) {
   )
 }
 
-export function FavCard({ b, external, paused }: { b: Bookmark; external: boolean; paused: boolean }) {
+export function FavCard({
+  b,
+  external,
+  paused,
+  onLocalFile,
+}: {
+  b: Bookmark
+  external: boolean
+  paused: boolean
+  onLocalFile: (b: Bookmark) => void
+}) {
   return (
-    <a className="fav-card" href={b.url} rel="noreferrer" title={statusTitle(b, external)}>
+    <a
+      className="fav-card"
+      href={b.url}
+      rel="noreferrer"
+      title={statusTitle(b, external)}
+      onClick={(e) => {
+        if (isLocalFile(b.url)) {
+          e.preventDefault()
+          onLocalFile(b)
+        }
+      }}
+    >
       <span className="fav-icon-wrap">
         <BookmarkIcon b={b} size={52} />
-        {!external && <StatusDot b={b} external={false} paused={paused} />}
+        {!external && !isLocalFile(b.url) && <StatusDot b={b} external={false} paused={paused} />}
       </span>
       <span className="nm">{b.name}</span>
     </a>

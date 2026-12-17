@@ -8,7 +8,7 @@ import {
   type IconKind,
   type Preview,
 } from '../api'
-import { PALETTE, initials } from '../util'
+import { PALETTE, fileName, initials, isLocalFile } from '../util'
 
 interface Props {
   groups: Group[]
@@ -26,7 +26,9 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
   const firstGroup = groups.find((g) => g.kind === 'normal') ?? groups[0]
   const [url, setUrl] = useState(editing?.url ?? '')
   const [name, setName] = useState(editing?.name ?? seed?.name ?? '')
-  const [nameTouched, setNameTouched] = useState(editing !== null || Boolean(seed?.name))
+  // A ref, not state: a lookup that finishes after the user started typing must see the typing, not the
+  // value from when the lookup began, or it would overwrite the name they typed.
+  const nameTouched = useRef(editing !== null || Boolean(seed?.name))
   const [groupId, setGroupId] = useState<number | null>(
     editing?.groupId ?? seed?.groupId ?? firstGroup?.id ?? null,
   )
@@ -46,32 +48,43 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
   const titleId = useId()
   const urlRef = useRef<HTMLInputElement>(null)
 
+  // The parent passes a new onClose on every render (the board refreshes on a timer), so keep it in a ref:
+  // the mount effect below must run once, or each refresh would pull the cursor back to the URL field.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
   useEffect(() => {
     urlRef.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
     }
-  }, [onClose])
+  }, [])
 
-  const runPreview = async () => {
+  /** Looks the URL up (title, favicon, duplicates). Returns the name it suggests, if any. */
+  const runPreview = async (): Promise<string | null> => {
     const u = url.trim()
-    if (!u || u === lastPreviewed.current) return
+    if (!u || u === lastPreviewed.current) return null
     lastPreviewed.current = u
     setPreviewing(true)
     try {
       const p = await api.preview(u)
       setPreview(p)
       setFields((f) => ({ ...f, url: '' }))
-      if (!nameTouched && p.title) setName(p.title)
+      const suggested = p.title || (isLocalFile(u) ? fileName(u) : '')
+      if (!nameTouched.current && suggested) setName(suggested)
       if (!p.faviconDataUrl && iconKind === 'favicon' && !editing?.iconUrl) setIconKind('initials')
       if (p.faviconDataUrl) setIconKind('favicon')
+      return suggested || null
     } catch (e) {
       setPreview(null)
       if (e instanceof ApiError && e.fields.url) setFields((f) => ({ ...f, url: e.fields.url ?? '' }))
+      return null
     } finally {
       setPreviewing(false)
     }
@@ -83,8 +96,14 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
     e.preventDefault()
     setSaving(true)
     setBanner(null)
+    // Enter straight from the URL field: fill the name the same way leaving the field would.
+    let finalName = name
+    if (!name.trim() && url.trim()) {
+      finalName = (await runPreview()) ?? (preview?.title || fallbackName(url.trim()))
+      if (finalName) setName(finalName)
+    }
     const input: BookmarkInput = {
-      name,
+      name: finalName,
       url,
       groupId: newGroup === null ? groupId : null,
       newGroupName: newGroup,
@@ -97,10 +116,10 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
     try {
       if (editing) {
         await api.updateBookmark(editing.id, input)
-        onSaved(`${name.trim()} saved`)
+        onSaved(`${finalName.trim()} saved`)
       } else {
         await api.createBookmark(input)
-        onSaved(`${name.trim()} added`)
+        onSaved(`${finalName.trim()} added`)
       }
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length > 0) {
@@ -175,11 +194,13 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
             {fields.url ||
               (previewing
                 ? 'looking it up…'
-                : preview
-                  ? preview.title || preview.faviconDataUrl
-                    ? `✓ found ${preview.title ? `"${preview.title}"` : 'it'}${preview.faviconDataUrl ? ' and its favicon' : ''}`
-                    : 'no title or favicon found; that’s fine'
-                  : 'paste it first: the name and icon fill in by themselves')}
+                : preview && isLocalFile(url.trim())
+                  ? 'local file: the board can’t read it, and clicking the tile copies the address'
+                  : preview
+                    ? preview.title || preview.faviconDataUrl
+                      ? `✓ found ${preview.title ? `"${preview.title}"` : 'it'}${preview.faviconDataUrl ? ' and its favicon' : ''}`
+                      : 'no title or favicon found; that’s fine'
+                    : 'paste it first: the name and icon fill in by themselves. Enter saves')}
           </div>
         </div>
 
@@ -192,7 +213,7 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
             maxLength={80}
             onChange={(e) => {
               setName(e.target.value)
-              setNameTouched(true)
+              nameTouched.current = true
             }}
             aria-invalid={Boolean(fields.name)}
           />
@@ -378,6 +399,16 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
       </form>
     </div>
   )
+}
+
+/** A name when the page gave none: the file name, or the address's host ("192.168.5.100:3080"). */
+function fallbackName(url: string): string {
+  if (isLocalFile(url)) return fileName(url)
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
 }
 
 function Switch({

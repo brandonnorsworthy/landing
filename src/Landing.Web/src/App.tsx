@@ -6,7 +6,7 @@ import { LockScreen } from './components/LockScreen'
 import { Settings } from './components/Settings'
 import { EmptyBoard, LoadError, NoResults, Skeleton } from './components/States'
 import { FavCard, Tile } from './components/Tile'
-import { greeting, useNow, useStored } from './util'
+import { copyText, greeting, useNow, useStored } from './util'
 
 const IDLE_MS = 2 * 60 * 1000
 const REFRESH_MS = 30 * 1000
@@ -116,6 +116,18 @@ export function App() {
       setToast(null)
     }, 6000)
   }, [])
+
+  // Browsers block file:/// links from a website, so a local-file tile copies its address instead.
+  const copyLocal = useCallback(
+    (b: Bookmark) => {
+      void copyText(b.url).then((ok) => {
+        say(
+          ok ? `copied ${b.name}: paste it in the address bar` : `couldn't copy it; the address is ${b.url}`,
+        )
+      })
+    },
+    [say],
+  )
 
   const fail = useCallback(
     (e: unknown) => {
@@ -397,6 +409,7 @@ export function App() {
                       paused={paused}
                       onEdit={(x) => setForm({ editing: x })}
                       onMenu={openMenu}
+                      onLocalFile={copyLocal}
                     />
                   ) : null
                 })}
@@ -410,7 +423,13 @@ export function App() {
                 <div className="sec t-terra">favorites</div>
                 <div className="fav-strip">
                   {favorites.map((b) => (
-                    <FavCard key={b.id} b={b} external={groupOf(b)?.kind === 'external'} paused={paused} />
+                    <FavCard
+                      key={b.id}
+                      b={b}
+                      external={groupOf(b)?.kind === 'external'}
+                      paused={paused}
+                      onLocalFile={copyLocal}
+                    />
                   ))}
                 </div>
               </section>
@@ -430,6 +449,7 @@ export function App() {
                       paused={paused}
                       onEdit={(x) => setForm({ editing: x })}
                       onMenu={openMenu}
+                      onLocalFile={copyLocal}
                     />
                   ))}
                   <button type="button" className="add-tile" onClick={addButton({ groupId: g.id })}>
