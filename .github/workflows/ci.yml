@@ -1,6 +1,6 @@
 # CI for landing: version-bump check, .NET build/format/tests on a real Postgres
 # (bootstrap + migrations + the app-role privilege check), the page's lint/format/
-# typecheck/build, and a non-pushing Docker build.
+# typecheck/test/build, and a non-pushing Docker build.
 # Also called by release.yml so a release only publishes what passed these checks.
 name: ci
 
@@ -97,13 +97,14 @@ jobs:
       - name: Run tests
         run: dotnet test Landing.slnx -c Release --no-build
 
-      - name: Page (install, lint, format, typecheck, build)
+      - name: Page (install, lint, format, typecheck, test, build)
         working-directory: src/Landing.Web
         run: |
           npm ci --no-audit --no-fund
           npm run lint
           npm run format:check
           npm run typecheck
+          npm test
           npm run build
 
       # Build the image without pushing so a broken Dockerfile fails the PR

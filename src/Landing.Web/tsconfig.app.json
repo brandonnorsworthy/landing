@@ -24,5 +24,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Tests run in Node, so they are type-checked by tsconfig.node.json.
+  "exclude": ["src/**/*.test.ts"]
 }
