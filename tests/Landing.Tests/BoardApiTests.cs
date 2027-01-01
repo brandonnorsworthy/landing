@@ -41,6 +41,50 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
 
+    /// <summary>The status checker writes to bookmarks all the time; a move that meets such a write must still be saved.</summary>
+    [Fact]
+    public async Task Move_is_saved_when_a_status_check_writes_the_same_bookmark()
+    {
+        var id = await CreateAsync("busy", "http://192.168.5.100:7001", newGroup: "busy from");
+        var other = await CreateAsync("other", "http://192.168.5.100:7002", newGroup: "busy to");
+        var target = Assert.Single((await BoardAsync()).Groups, g => g.Bookmarks.Any(b => b.Id == other)).Id;
+
+        await using var checker = new NpgsqlConnection(db.ConnectionString);
+        await checker.OpenAsync();
+        await using var tx = await checker.BeginTransactionAsync();
+        await using (var write = new NpgsqlCommand($"UPDATE bookmarks SET response_ms = 5 WHERE id = {id}", checker, tx))
+        {
+            Assert.Equal(1, await write.ExecuteNonQueryAsync());
+        }
+
+        var move = _http.PostAsJsonAsync($"/api/bookmarks/{id}/move", new MoveInput(target, 0), Json);
+        await WaitForBlockedQueryAsync();
+        await tx.CommitAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await move).StatusCode);
+        var moved = Assert.Single((await BoardAsync()).Groups, g => g.Id == target);
+        Assert.Equal([id, other], moved.Bookmarks.Select(b => b.Id));
+    }
+
+    private async Task WaitForBlockedQueryAsync()
+    {
+        await using var conn = new NpgsqlConnection(db.ConnectionString);
+        await conn.OpenAsync();
+        for (var i = 0; i < 200; i++)
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", conn);
+            if ((long)(await cmd.ExecuteScalarAsync())! > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        Assert.Fail("The move never met the other write.");
+    }
+
     [Fact]
     public async Task Bookmark_lifecycle_create_edit_move_reorder_delete_restore()
     {

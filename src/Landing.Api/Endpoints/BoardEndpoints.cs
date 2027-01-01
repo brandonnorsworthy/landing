@@ -3,6 +3,7 @@ using Landing.Api.Domain;
 using Landing.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Landing.Api.Endpoints;
 
@@ -377,6 +378,30 @@ public static class BoardEndpoints
 
     /// <summary>Reorder within a group or move to another: lands at <c>Index</c> in the target group, temporary or not.</summary>
     private static async Task<IResult> MoveBookmark(int id, MoveInput input, LandingDb db, TimeProvider clock, CancellationToken ct)
+    {
+        // Postgres refuses a serializable transaction that meets another write to the same rows, and the status
+        // checker writes to them all the time. Nothing was saved then, so start over with fresh data.
+        const int attempts = 5;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await TryMoveBookmark(id, input, db, clock, ct);
+            }
+            catch (Exception e) when (attempt < attempts && IsWriteConflict(e))
+            {
+                db.ChangeTracker.Clear();
+                await Task.Delay(Random.Shared.Next(10, 40) * attempt, ct);
+            }
+        }
+    }
+
+    private static bool IsWriteConflict(Exception? e) =>
+        e is not null
+        && (e is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected }
+            || IsWriteConflict(e.InnerException));
+
+    private static async Task<IResult> TryMoveBookmark(int id, MoveInput input, LandingDb db, TimeProvider clock, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var bookmark = await db.VisibleBookmarks.FirstOrDefaultAsync(b => b.Id == id, ct);
