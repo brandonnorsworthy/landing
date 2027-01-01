@@ -64,6 +64,8 @@ interface TileProps {
   paused: boolean
   /** The browser's own board: nothing is status-checked, so no dot and no status text. */
   local: boolean
+  /** In the temporary section, where the tag would say nothing new. */
+  untagged?: boolean
   onMenu: (b: Bookmark, anchor: HTMLElement) => void
   /** A file:/// tile was clicked: browsers won't open it from a website, so the board copies it instead. */
   onLocalFile: (b: Bookmark) => void
@@ -83,6 +85,7 @@ export function Tile({
   now,
   paused,
   local,
+  untagged = false,
   onMenu,
   onLocalFile,
   lifted,
@@ -131,7 +134,7 @@ export function Tile({
           )}
         </span>
         <span className="tile-tags">
-          {b.isTemporary && <b className="tag temp">temporary</b>}
+          {b.isTemporary && !untagged && <b className="tag temp">temporary</b>}
           {b.isPrivate && <b className="tag priv">private</b>}
         </span>
         {(!local || isLocalFile(b.url)) && <StatusDot b={b} external={external} paused={paused} />}

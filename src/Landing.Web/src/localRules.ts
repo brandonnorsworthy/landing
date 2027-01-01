@@ -291,7 +291,13 @@ export function restoreBookmark(doc: LocalDoc, id: number): void {
 }
 
 /** Reorder within a group or move to another: lands at `index` among the target group's bookmarks. */
-export function moveBookmark(doc: LocalDoc, id: number, groupId: number, index: number): void {
+export function moveBookmark(
+  doc: LocalDoc,
+  id: number,
+  groupId: number,
+  index: number,
+  isTemporary?: boolean,
+): void {
   const { group, bookmark } = find(doc, id)
   const target = doc.groups.find((g) => g.id === groupId)
   if (!target) throw invalid({ groupId: 'That group no longer exists.' })
@@ -299,6 +305,7 @@ export function moveBookmark(doc: LocalDoc, id: number, groupId: number, index: 
   const shown = target.bookmarks.filter((b) => b.deletedAt === null)
   const before = shown[Math.max(0, index)]
   target.bookmarks.splice(before ? target.bookmarks.indexOf(before) : target.bookmarks.length, 0, bookmark)
+  bookmark.isTemporary = isTemporary ?? bookmark.isTemporary
 }
 
 function checkGroupName(doc: LocalDoc, raw: string, except: number | null): Checked {

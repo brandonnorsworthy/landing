@@ -375,7 +375,7 @@ public static class BoardEndpoints
         return n == 0 ? Results.NotFound() : Results.NoContent();
     }
 
-    /// <summary>Reorder within a group or move to another: lands at <c>Index</c> in the target group.</summary>
+    /// <summary>Reorder within a group or move to another: lands at <c>Index</c> in the target group, temporary or not.</summary>
     private static async Task<IResult> MoveBookmark(int id, MoveInput input, LandingDb db, TimeProvider clock, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
@@ -399,6 +399,7 @@ public static class BoardEndpoints
             .ToListAsync(ct);
         target.Insert(Math.Clamp(input.Index, 0, target.Count), bookmark);
         bookmark.GroupId = input.GroupId;
+        bookmark.IsTemporary = input.IsTemporary ?? bookmark.IsTemporary;
         for (var i = 0; i < target.Count; i++)
         {
             target[i].SortOrder = i;

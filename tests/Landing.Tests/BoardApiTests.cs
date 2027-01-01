@@ -83,6 +83,40 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
     }
 
     [Fact]
+    public async Task Move_sets_clears_or_keeps_temporary_together_with_the_place()
+    {
+        var a = await CreateAsync("a", "http://192.168.5.100:1", newGroup: "temp-home");
+        var home = (await BoardAsync()).Groups.Single(g => g.Name == "temp-home").Id;
+        var b = await CreateAsync("b", "http://192.168.5.100:2", groupId: home);
+        var c = await CreateAsync("c", "http://192.168.5.100:3", newGroup: "temp-other");
+        var other = (await BoardAsync()).Groups.Single(g => g.Name == "temp-other").Id;
+
+        async Task<HttpStatusCode> Move(int id, object body) =>
+            (await _http.PostAsJsonAsync($"/api/bookmarks/{id}/move", body, Json)).StatusCode;
+        async Task Expect(int group, params (int, bool)[] expected) =>
+            Assert.Equal(expected, (await BoardAsync()).Groups.Single(g => g.Id == group).Bookmarks.Select(x => (x.Id, x.IsTemporary)));
+
+        // Set, staying where it is.
+        Assert.Equal(HttpStatusCode.NoContent, await Move(a, new { groupId = home, index = 0, isTemporary = true }));
+        await Expect(home, (a, true), (b, false));
+
+        // Left out or null: kept. The index counts the temporary one too.
+        Assert.Equal(HttpStatusCode.NoContent, await Move(c, new { groupId = home, index = 1 }));
+        await Expect(home, (a, true), (c, false), (b, false));
+        Assert.Equal(HttpStatusCode.NoContent, await Move(a, new { groupId = home, index = 1, isTemporary = (bool?)null }));
+        await Expect(home, (c, false), (a, true), (b, false));
+
+        // A group that isn't there changes nothing.
+        Assert.Equal(HttpStatusCode.BadRequest, await Move(a, new { groupId = int.MaxValue, index = 0, isTemporary = false }));
+        await Expect(home, (c, false), (a, true), (b, false));
+
+        // Cleared while moving to another group.
+        Assert.Equal(HttpStatusCode.NoContent, await Move(a, new { groupId = other, index = 0, isTemporary = false }));
+        await Expect(home, (c, false), (b, false));
+        await Expect(other, (a, false));
+    }
+
+    [Fact]
     public async Task Survives_a_restart()
     {
         var id = await CreateAsync("Plex", "http://192.168.5.100:32400/web", newGroup: "media");

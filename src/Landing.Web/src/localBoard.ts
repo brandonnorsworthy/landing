@@ -88,7 +88,8 @@ export function createLocalBoard(open: () => KeyValueStore, now: () => number = 
     updateBookmark: (id, input) => done((d) => rules.updateBookmark(d, id, input)),
     deleteBookmark: (id) => done((d) => rules.deleteBookmark(d, id, now())),
     restoreBookmark: (id) => done((d) => rules.restoreBookmark(d, id)),
-    moveBookmark: (id, groupId, index) => done((d) => rules.moveBookmark(d, id, groupId, index)),
+    moveBookmark: (id, groupId, index, isTemporary) =>
+      done((d) => rules.moveBookmark(d, id, groupId, index, isTemporary)),
     createGroup: (name, _kind, color) => change((d) => ({ id: rules.createGroup(d, name, color) })),
     updateGroup: (id, edit) => done((d) => rules.updateGroup(d, id, edit)),
     deleteGroup: (id) => done((d) => rules.deleteGroup(d, id)),

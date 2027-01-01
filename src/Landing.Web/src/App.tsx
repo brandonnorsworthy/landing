@@ -12,6 +12,14 @@ import { FavCard } from './components/Tile'
 import type { DropTarget } from './drag/dropTarget'
 import { indexFor, placeOf, relocate, type Place } from './drag/reorder'
 import { STORAGE_KEY, StorageError, createLocalBoard } from './localBoard'
+import {
+  TEMPORARY,
+  destinations,
+  matchesTemporary,
+  resolveDrop,
+  splitBoard,
+  type Destination,
+} from './temporary'
 import { copyText, greeting, useNow, useStored } from './util'
 
 const IDLE_MS = 2 * 60 * 1000
@@ -22,7 +30,12 @@ const SKELETON_DELAY_MS = 300
 const localBoard = createLocalBoard(() => window.localStorage)
 
 type Tab = 'dashboard' | 'settings'
-type FormState = { editing: Bookmark | null; seed?: { name?: string; groupId?: number } } | null
+interface Seed {
+  name?: string
+  groupId?: number
+  isTemporary?: boolean
+}
+type FormState = { editing: Bookmark | null; seed?: Seed } | null
 interface Toast {
   text: string
   undo?: () => void
@@ -225,6 +238,8 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
   )
 
   const groups = useMemo(() => board?.groups ?? [], [board])
+  // What the board draws. Anything that works out a position needs `groups`, the whole board.
+  const split = useMemo(() => splitBoard(groups), [groups])
   const groupOf = useCallback((b: Bookmark) => groups.find((g) => g.id === b.groupId), [groups])
 
   const checker = board?.checker
@@ -244,7 +259,8 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
         return (
           b.name.toLowerCase().includes(q) ||
           b.url.toLowerCase().includes(q) ||
-          (g?.name.toLowerCase().includes(q) ?? false)
+          (g?.name.toLowerCase().includes(q) ?? false) ||
+          matchesTemporary(b, q)
         )
       })
     : []
@@ -252,17 +268,16 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
   // ── actions ─────────────────────────────────────────────────────────
 
   const move = useCallback(
-    (id: number, groupId: number, index: number) => {
+    (id: number, place: Place) => {
       const s = sync.current
       if (s.saving === 0) s.settled = shown.current
       s.moves++
       s.saving++
       s.held = null
-      const place: Place = { groupId, index }
       // Optimistic: reorder on screen, then confirm with the board's source, one move at a time.
       setBoard((b) => b && relocate(b, id, place))
       s.queue = s.queue
-        .then(() => source.moveBookmark(id, groupId, index))
+        .then(() => source.moveBookmark(id, place.groupId, place.index, place.isTemporary))
         .then(
           () => {
             s.settled = s.settled && relocate(s.settled, id, place)
@@ -287,21 +302,31 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
     [source, load, fail],
   )
 
-  const moveWithUndo = (b: Bookmark, groupId: number, beforeId: number | null) => {
-    const from = board && placeOf(board, b.id)
-    const to = groups.find((g) => g.id === groupId)
-    if (!from || !to) return
-    const index = indexFor(board, b.id, groupId, beforeId)
-    if (from.groupId === groupId && from.index === index) return
-    move(b.id, groupId, index)
-    say(from.groupId === groupId ? `${b.name} moved` : `${b.name} moved to ${to.name}`, () => {
-      move(b.id, from.groupId, from.index)
+  /** Moves it if that changes anything, and says where it was and is. */
+  const moveTo = (id: number, to: Destination, beforeId: number | null) => {
+    const from = board && placeOf(board, id)
+    const drop = resolveDrop(groups, id, to, beforeId)
+    if (!from || !drop || !groups.some((g) => g.id === drop.groupId)) return null
+    const index = indexFor(board, id, drop.groupId, drop.beforeId)
+    const place: Place = { groupId: drop.groupId, index, isTemporary: drop.isTemporary }
+    move(id, place)
+    return { from, place }
+  }
+
+  const moveWithUndo = (b: Bookmark, to: Destination, beforeId: number | null) => {
+    const moved = moveTo(b.id, to, beforeId)
+    if (!moved) return
+    const { from, place } = moved
+    const same = from.groupId === place.groupId && from.isTemporary === place.isTemporary
+    const where = place.isTemporary ? TEMPORARY : groups.find((g) => g.id === place.groupId)?.name
+    say(same ? `${b.name} moved` : `${b.name} moved to ${where ?? 'its group'}`, () => {
+      move(b.id, from)
     })
   }
 
   const drop = (id: number, target: DropTarget) => {
     const b = all.find((x) => x.id === id)
-    if (b) moveWithUndo(b, Number(target.zone), target.beforeId)
+    if (b) moveWithUndo(b, target.zone === TEMPORARY ? TEMPORARY : Number(target.zone), target.beforeId)
   }
 
   const holdRefreshes = useCallback((active: boolean) => {
@@ -379,7 +404,7 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
 
   // ── render ──────────────────────────────────────────────────────────
 
-  const addButton = (seed?: { name?: string; groupId?: number }) => () => {
+  const addButton = (seed?: Seed) => () => {
     setForm({ editing: null, seed })
   }
 
@@ -432,6 +457,13 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
     </header>
   )
 
+  // In the board's first heading: the section is at the end, which is a long way down on a phone.
+  const jump = split.temporary.length > 0 && (
+    <a className="jump" href={`#${TEMPORARY}`}>
+      {split.temporary.length} temporary <span aria-hidden="true">↓</span>
+    </a>
+  )
+
   let body: React.ReactNode
   if (tab === 'settings') {
     body = (
@@ -477,8 +509,9 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
     body = (
       <Arrange
         local={local}
-        groups={groups}
-        onMove={move}
+        groups={split.groups}
+        temporary={split.temporary}
+        onMove={moveTo}
         onDrop={drop}
         onDragging={holdRefreshes}
         onEdit={edit}
@@ -558,7 +591,7 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
           <>
             {favorites.length > 0 && (
               <section className="group">
-                <div className="sec t-terra">favorites</div>
+                <div className="sec t-terra">favorites{jump}</div>
                 <div className="fav-strip">
                   {favorites.map((b) => (
                     <FavCard
@@ -574,7 +607,9 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
               </section>
             )}
             <Groups
-              groups={groups}
+              groups={split.groups}
+              temporary={split.temporary}
+              jump={favorites.length === 0 && jump}
               now={now}
               paused={paused}
               local={local}
@@ -584,6 +619,7 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
               onAdd={(groupId) => {
                 setForm({ editing: null, seed: { groupId } })
               }}
+              onAddTemporary={addButton({ isTemporary: true, groupId: split.temporary[0]?.groupId })}
               onDrop={drop}
               onDragging={holdRefreshes}
             />
@@ -642,7 +678,7 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
           <div
             className="menu"
             role="menu"
-            style={{ left: menu.x, top: menu.y }}
+            style={{ left: menu.x, top: menu.y, maxHeight: `calc(100dvh - ${menu.y + 8}px)` }}
             onClick={(e) => {
               e.stopPropagation()
             }}
@@ -667,22 +703,20 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
               move to ▸
             </button>
             {menu.moveOpen &&
-              groups
-                .filter((g) => g.id !== menu.b.groupId)
-                .map((g) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    key={g.id}
-                    className="sub"
-                    onClick={() => {
-                      setMenu(null)
-                      moveWithUndo(menu.b, g.id, null)
-                    }}
-                  >
-                    {g.name}
-                  </button>
-                ))}
+              destinations(groups, menu.b).map(({ to, label }) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  key={to}
+                  className="sub"
+                  onClick={() => {
+                    setMenu(null)
+                    moveWithUndo(menu.b, to, null)
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
             <button type="button" role="menuitem" onClick={() => toggleFavorite(menu.b)}>
               {menu.b.isFavorite ? '★ unfavorite' : '☆ favorite'}
             </button>
