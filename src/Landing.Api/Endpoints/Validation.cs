@@ -108,4 +108,15 @@ public sealed class Errors
         errors.Add("borderStyle", "Pick one of the border styles.");
         return GroupLook.None;
     }
+
+    public static string CleanBackground(string value, Errors errors)
+    {
+        if (GroupLook.IsBackground(value))
+        {
+            return value;
+        }
+
+        errors.Add("background", "Pick one of the backgrounds.");
+        return GroupLook.None;
+    }
 }

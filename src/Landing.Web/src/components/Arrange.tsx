@@ -50,6 +50,26 @@ export function Arrange({
   const [newExternal, setNewExternal] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
+  // Edits show live, so anything but cancel keeps them: done, opening another group, or leaving arrange mode.
+  const saveEditing = () => {
+    if (!editing) return
+    const g = groups.find((x) => x.id === editing.id)
+    if (!g) return
+    const edit = { ...editing.draft, name: editing.draft.name.trim() || g.name }
+    const keys = ['name', 'color', 'borderStyle', 'background'] as const
+    if (keys.some((k) => edit[k] !== g[k])) onEditGroup(g, edit)
+  }
+  const saveOnLeave = useRef(saveEditing)
+  useLayoutEffect(() => {
+    saveOnLeave.current = saveEditing
+  })
+  useLayoutEffect(
+    () => () => {
+      saveOnLeave.current()
+    },
+    [],
+  )
+
   const dragged = drag ? groups.flatMap((g) => g.bookmarks).find((b) => b.id === drag.id) : undefined
 
   const findTarget = (x: number, y: number, draggedId: number): Target | null => {
@@ -146,8 +166,10 @@ export function Arrange({
                   }
                 }}
                 onClick={() => {
-                  const { name, color, borderStyle } = g
-                  setEditing({ id: g.id, draft: { name, color, borderStyle } })
+                  if (draft) return
+                  saveEditing()
+                  const { name, color, borderStyle, background } = g
+                  setEditing({ id: g.id, draft: { name, color, borderStyle, background } })
                 }}
               >
                 {look.name} ✎{g.kind === 'external' && <span className="count"> external</span>}
@@ -186,10 +208,8 @@ export function Arrange({
                 }}
                 onCancel={close}
                 onDone={() => {
-                  const edit = { ...draft, name: draft.name.trim() || g.name }
+                  saveEditing()
                   close()
-                  if (edit.name !== g.name || edit.color !== g.color || edit.borderStyle !== g.borderStyle)
-                    onEditGroup(g, edit)
                 }}
               />
             )}
@@ -431,6 +451,25 @@ function GroupEditor({ draft, onChange, onDone, onCancel }: EditorProps) {
                 <span className={`pick-line bd-${style}`} />
                 {style}
               </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>background</legend>
+        <div className="pick-grid tints">
+          {['none', ...PALETTE].map((key) => (
+            <label key={key} className="pick">
+              <input
+                type="radio"
+                name="group-background"
+                aria-label={key}
+                checked={draft.background === key}
+                onChange={() => {
+                  onChange({ ...draft, background: key })
+                }}
+              />
+              <span className={`pick-tint tint-${key}`}>{key === 'none' && 'none'}</span>
             </label>
           ))}
         </div>

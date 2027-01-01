@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2027-01-01
+
+**New**
+- Give any group a soft background color, in the same place as its border.
+
 ## 0.5.0 - 2027-01-01
 
 **New**

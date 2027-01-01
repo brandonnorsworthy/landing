@@ -30,12 +30,14 @@ export interface Group {
   kind: GroupKind
   color: string
   borderStyle: BorderStyle
+  /** "none" or a palette key. */
+  background: string
   sortOrder: number
   bookmarks: Bookmark[]
 }
 
 /** What the group editor changes. */
-export type GroupEdit = Pick<Group, 'name' | 'color' | 'borderStyle'>
+export type GroupEdit = Pick<Group, 'name' | 'color' | 'borderStyle' | 'background'>
 
 export interface Board {
   groups: Group[]

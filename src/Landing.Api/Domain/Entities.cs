@@ -11,6 +11,9 @@ public sealed class Group
     /// <summary>One of <see cref="GroupLook.BorderStyles"/>, drawn in the group's color.</summary>
     public string BorderStyle { get; set; } = GroupLook.None;
 
+    /// <summary>A soft tint behind the group: "none" or a <see cref="Palette"/> key.</summary>
+    public string Background { get; set; } = GroupLook.None;
+
     public int SortOrder { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public List<Bookmark> Bookmarks { get; } = [];
@@ -77,6 +80,8 @@ public static class GroupLook
     public const string None = "none";
 
     public static readonly IReadOnlyList<string> BorderStyles = [None, "solid", "dashed", "dotted"];
+
+    public static bool IsBackground(string value) => value == None || Palette.IsValid(value);
 }
 
 /// <summary>The fixed palette the UI knows. Stored as keys so the look can change without a migration.</summary>

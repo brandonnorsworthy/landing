@@ -68,7 +68,7 @@ public static class BoardEndpoints
 
         var byGroup = bookmarks.ToLookup(b => b.GroupId);
         return new BoardDto(
-            groups.Select(g => new GroupDto(g.Id, g.Name, g.Kind, g.Color, g.BorderStyle, g.SortOrder,
+            groups.Select(g => new GroupDto(g.Id, g.Name, g.Kind, g.Color, g.BorderStyle, g.Background, g.SortOrder,
                 byGroup[g.Id].Select(b => new BookmarkDto(
                     b.Id, b.GroupId, b.Name, b.Url, b.IconKind, b.IconColor,
                     b.HasIcon ? $"/api/bookmarks/{b.Id}/icon?v={b.UpdatedAt.ToUnixTimeMilliseconds()}" : null,
@@ -129,6 +129,7 @@ public static class BoardEndpoints
         var name = Errors.CleanName(input.Name, Limits.GroupName, "name", errors, "Give the group a name.");
         var color = Errors.CleanColor(input.Color ?? "terra", errors, "color");
         var border = Errors.CleanBorderStyle(input.BorderStyle ?? GroupLook.None, errors);
+        var background = Errors.CleanBackground(input.Background ?? GroupLook.None, errors);
         if (name is not null && await db.Groups.AnyAsync(g => g.Name == name, ct))
         {
             errors.Add("name", "There's already a group with that name.");
@@ -141,6 +142,7 @@ public static class BoardEndpoints
 
         var group = await AddGroupAsync(db, name!, input.Kind ?? GroupKind.Normal, color, clock, ct);
         group.BorderStyle = border;
+        group.Background = background;
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/groups/{group.Id}", new { group.Id });
     }
@@ -165,6 +167,7 @@ public static class BoardEndpoints
         var name = Errors.CleanName(input.Name, Limits.GroupName, "name", errors, "Give the group a name.");
         var color = Errors.CleanColor(input.Color ?? group.Color, errors, "color");
         var border = Errors.CleanBorderStyle(input.BorderStyle ?? group.BorderStyle, errors);
+        var background = Errors.CleanBackground(input.Background ?? group.Background, errors);
         if (name is not null && await db.Groups.AnyAsync(g => g.Name == name && g.Id != id, ct))
         {
             errors.Add("name", "There's already a group with that name.");
@@ -178,6 +181,7 @@ public static class BoardEndpoints
         group.Name = name!;
         group.Color = color;
         group.BorderStyle = border;
+        group.Background = background;
         if (input.Kind is { } kind)
         {
             group.Kind = kind;
