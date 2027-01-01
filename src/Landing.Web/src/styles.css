@@ -1792,6 +1792,10 @@ button {
     font-size: 14.5px;
     font-weight: 800;
   }
+  /* a long name ends before the status dot and the ⋯ button, which sit over the corner */
+  .tile-wrap .tile-name {
+    padding-right: 48px;
+  }
   .tile-url {
     font-size: 11.5px;
     color: var(--ink-2);

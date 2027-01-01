@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2 - 2027-01-01
+
+**Fixed**
+- On a computer, long bookmark names no longer run under the status dot.
+
 ## 0.9.1 - 2027-01-01
 
 **Fixed**
