@@ -55,29 +55,30 @@
 .bg-clay {
   background: oklch(50% 0.15 25);
 }
+/* Heading and chip text: dark enough for 4.5:1 anywhere on the page background. */
 .t-terra {
-  color: oklch(58% 0.14 40);
+  color: oklch(49% 0.14 40);
 }
 .t-amber {
-  color: oklch(55% 0.12 65);
+  color: oklch(48.5% 0.12 65);
 }
 .t-moss {
-  color: oklch(50% 0.09 130);
+  color: oklch(47% 0.09 130);
 }
 .t-teal {
-  color: oklch(52% 0.09 195);
+  color: oklch(46% 0.09 195);
 }
 .t-plum {
-  color: oklch(50% 0.1 320);
+  color: oklch(49% 0.1 320);
 }
 .t-rose {
-  color: oklch(50% 0.11 340);
+  color: oklch(49% 0.11 340);
 }
 .t-sky {
-  color: oklch(50% 0.09 260);
+  color: oklch(48% 0.09 260);
 }
 .t-clay {
-  color: oklch(50% 0.14 25);
+  color: oklch(49.5% 0.14 25);
 }
 
 *,
@@ -279,7 +280,7 @@ button {
 
 /* ── group looks (classes from groupLook.ts) ────────────────────────── */
 
-/* The group's own color, the same as its heading. */
+/* The group's own color, for its border; the heading is the same hue, darker. */
 .gc-terra {
   --group-color: oklch(58% 0.14 40);
   --group-ink: oklch(45% 0.13 40);
@@ -372,7 +373,7 @@ button {
   font-family: 'Nunito', sans-serif;
   font-size: 11px;
   font-weight: 800;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .grid {
@@ -659,8 +660,11 @@ button {
 }
 
 .mini-btn {
-  font-size: 11px;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 13px;
   font-weight: 800;
+  white-space: nowrap;
   color: var(--ink-2);
   padding: 4px 8px;
   border-radius: 9px;
@@ -1194,7 +1198,9 @@ button {
 
 /* ── arrange mode ───────────────────────────────────────────────────── */
 
+/* Arrange controls: 44px targets on phones (see below), 32px with a mouse. */
 .arrange-head {
+  flex-wrap: wrap;
   justify-content: space-between;
 }
 .sec-name {
@@ -1202,28 +1208,45 @@ button {
   font-size: 16px;
   color: inherit;
   text-align: left;
-  /* a 44px target that takes no extra room in the heading row */
-  min-height: 44px;
-  margin-block: -11px;
+  min-width: 44px;
+  min-height: 32px;
+  overflow-wrap: anywhere;
 }
 .arrange-group-btns,
 .arrange-btns {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   align-items: center;
 }
+.arrange-group-btns {
+  margin-left: auto;
+}
+/* Name on the first row, move controls on their own row below, so the name keeps the tile's width. */
 .arrange-tile {
+  flex-wrap: wrap;
   padding-right: var(--tile-pad);
   touch-action: none;
 }
 .arrange-tile .tile-body {
+  flex: 1 1 0;
+  justify-content: center;
+  min-height: 44px;
   cursor: pointer;
+}
+.arrange-btns {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.new-group .check {
+  min-height: 32px;
 }
 .handle {
   display: grid;
   grid-template-columns: repeat(2, 3px);
+  place-content: center;
   gap: 3px;
-  padding: 8px 4px;
+  width: 28px;
+  height: 32px;
   flex-shrink: 0;
   cursor: grab;
   touch-action: none;
@@ -1260,14 +1283,16 @@ button {
   text-align: center;
 }
 .mini-select {
-  font-size: 11px;
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  font-size: 13px;
   font-weight: 800;
   color: var(--ink-2);
   padding: 3px 4px;
   border-radius: 9px;
   border: 1px solid var(--line-2);
   background: var(--paper);
-  max-width: 92px;
 }
 .group-editor {
   display: flex;
@@ -1392,18 +1417,6 @@ button {
   min-height: 44px;
   padding-block: 8px;
 }
-/* A framed group is narrower: on a phone its tiles put the move controls on a second row. */
-@media (max-width: 767px) {
-  .group.framed .arrange-tile {
-    flex-wrap: wrap;
-  }
-  .group.framed .arrange-tile .tile-body {
-    flex-basis: calc(100% - 80px);
-  }
-  .group.framed .arrange-btns {
-    margin-left: auto;
-  }
-}
 .new-group {
   display: flex;
   flex-wrap: wrap;
@@ -1424,6 +1437,37 @@ button {
   font-size: 12.5px;
   font-weight: 700;
   color: var(--ink-2);
+}
+
+@media (max-width: 767px) {
+  .edit-pill,
+  .sec-name,
+  .mini-btn,
+  .mini-select,
+  .new-group .btn,
+  .new-group .input,
+  .new-group .check {
+    min-height: 44px;
+  }
+  .edit-pill,
+  .mini-btn {
+    min-width: 44px;
+  }
+  .mini-btn {
+    font-size: 14px;
+  }
+  /* 16px, or iOS zooms the page when it is tapped */
+  .mini-select {
+    font-size: 16px;
+  }
+  .handle {
+    width: 44px;
+    height: 44px;
+  }
+  /* the wider handle takes no more of the row than before */
+  .arrange-tile .handle {
+    margin-inline: -6px;
+  }
 }
 
 /* ── settings ───────────────────────────────────────────────────────── */
@@ -1805,14 +1849,17 @@ button {
     min-height: 84px;
   }
 
+  /* wide enough for names, whatever the density */
+  .arrange-list {
+    --tile-min: 280px;
+  }
   .arrange-tile {
     min-height: 64px;
-    flex-wrap: nowrap;
     align-items: center;
   }
   .arrange-tile .tile-body {
     order: 0;
-    flex: 1;
+    flex: 1 1 0;
   }
 
   .overlay {
@@ -1847,6 +1894,23 @@ button {
   }
   .settings .title {
     display: none;
+  }
+}
+
+/* Too narrow for one header row: title and search first, then the sections and buttons. */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .title {
+    white-space: nowrap;
+  }
+  .top:has(.search) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .top:has(.search) .spacer {
+    flex-basis: 100%;
+  }
+  .top:has(.search) .desk-nav {
+    margin-right: auto;
   }
 }
 

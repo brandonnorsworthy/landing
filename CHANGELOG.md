@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1 - 2027-01-01
+
+**Fixed**
+- In arrange mode, bookmark names are readable again: the move controls sit on their own row under each name.
+- Arrange buttons are bigger and easier to tap, especially on phones.
+- Group headings and counts are a little darker, so they are easier to read.
+- On tablet-sized screens the search box gets its own room and the title stays on one line.
+
 ## 0.8.0 - 2027-01-01
 
 **New**
