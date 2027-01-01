@@ -25,6 +25,7 @@ Current phase: **Phase 1 (Auth)**, not started. Phase 0 shipped to production on
   - Responsive: phone layout, tile grid on desktop
   - LAN only
   - Follow-up (v0.3.0, 2026-12-16): the add/edit form keeps the cursor where you type (a board refresh used to pull it back to URL), Enter saves (filling a missing name from the page title, file name, or host), and `file:///` bookmarks
+- [ ] **Board enhancements** (v0.4.0 to v0.9.2, built and being tried out before release): version button and changelog, group borders and backgrounds, a board kept only in this browser, dragging tiles, a section for temporary bookmarks, and safer lookups. Each has its own entry in `CHANGELOG.md`.
 - [ ] **Phase 1: Auth.** Admin login, anonymous read-only viewing, private tiles hidden from the public. Must be done before any public exposure.
 - [ ] **Phase 2: Live data.** Per-tile detail from each service, one integration at a time (Uptime Kuma, UniFi Protect, Plex, Docker, etc.). System-health and weather widgets.
 - [ ] **Phase 3: Notifications.** Down-app notifications (needs push).
