@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Landing.Api.Domain;
 using Landing.Api.Endpoints;
+using Npgsql;
 
 namespace Landing.Tests;
 
@@ -212,5 +213,88 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         Assert.Equal(GroupKind.External, board.Groups[0].Kind);
         Assert.Contains(board.Groups, g => g.Name == "alpha two" && g.Color == "moss");
         Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"/api/groups/{a}")).StatusCode);
+    }
+
+    private async Task<int> CreateGroupAsync(GroupInput input)
+    {
+        var res = await _http.PostAsJsonAsync("/api/groups", input, Json);
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
+    private async Task<GroupDto> GroupAsync(int id) => (await BoardAsync()).Groups.Single(g => g.Id == id);
+
+    [Fact]
+    public async Task Group_border_defaults_to_none_and_can_be_set_kept_and_cleared()
+    {
+        var id = await CreateGroupAsync(new GroupInput("border", null, "teal"));
+        Assert.Equal("none", (await GroupAsync(id)).BorderStyle);
+
+        foreach (var style in new[] { "solid", "dashed", "dotted" })
+        {
+            var set = await _http.PutAsJsonAsync($"/api/groups/{id}", new GroupInput("border", null, null, style), Json);
+            Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+            Assert.Equal(style, (await GroupAsync(id)).BorderStyle);
+        }
+
+        // Left out entirely, as an older caller would: the stored style stays.
+        var keep = await _http.PutAsJsonAsync($"/api/groups/{id}", new { name = "border renamed", color = "moss" });
+        Assert.Equal(HttpStatusCode.NoContent, keep.StatusCode);
+        Assert.Equal("dotted", (await GroupAsync(id)).BorderStyle);
+
+        var clear = await _http.PutAsJsonAsync($"/api/groups/{id}", new GroupInput("border", null, null, "none"), Json);
+        Assert.Equal(HttpStatusCode.NoContent, clear.StatusCode);
+        Assert.Equal("none", (await GroupAsync(id)).BorderStyle);
+
+        var created = await CreateGroupAsync(new GroupInput("born dashed", null, "teal", "dashed"));
+        Assert.Equal("dashed", (await GroupAsync(created)).BorderStyle);
+    }
+
+    [Theory]
+    [InlineData("double")]
+    [InlineData("Solid")]
+    [InlineData("")]
+    public async Task Rejects_unknown_group_border(string style)
+    {
+        var id = await CreateGroupAsync(new GroupInput("bad border " + style, null, "teal"));
+        foreach (var res in new[]
+        {
+            await _http.PostAsJsonAsync("/api/groups", new GroupInput("other " + style, null, "teal", style), Json),
+            await _http.PutAsJsonAsync($"/api/groups/{id}", new GroupInput("bad border " + style, null, null, style), Json),
+        })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+            var errors = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+            Assert.True(errors.TryGetProperty("borderStyle", out _));
+        }
+
+        Assert.Equal("none", (await GroupAsync(id)).BorderStyle);
+    }
+
+    /// <summary>After a rollback the previous release inserts groups without the newer columns.</summary>
+    [Fact]
+    public async Task A_group_inserted_without_the_look_columns_gets_none()
+    {
+        await using (var conn = new NpgsqlConnection(db.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "INSERT INTO groups (name, kind, color, sort_order, created_at) VALUES ('old release', 'Normal', 'terra', 99, now())",
+                conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var group = (await BoardAsync()).Groups.Single(g => g.Name == "old release");
+        Assert.Equal("none", group.BorderStyle);
+    }
+
+    [Fact]
+    public async Task A_group_named_by_a_new_bookmark_has_no_look()
+    {
+        var res = await _http.PostAsJsonAsync("/api/bookmarks",
+            new { name = "x", url = "http://192.168.5.100", newGroupName = "made by a bookmark" });
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var group = (await BoardAsync()).Groups.Single(g => g.Name == "made by a bookmark");
+        Assert.Equal("none", group.BorderStyle);
     }
 }

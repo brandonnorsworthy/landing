@@ -7,6 +7,10 @@ public sealed class Group
     public required string Name { get; set; }
     public GroupKind Kind { get; set; }
     public required string Color { get; set; }
+
+    /// <summary>One of <see cref="GroupLook.BorderStyles"/>, drawn in the group's color.</summary>
+    public string BorderStyle { get; set; } = GroupLook.None;
+
     public int SortOrder { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public List<Bookmark> Bookmarks { get; } = [];
@@ -65,6 +69,14 @@ public enum LinkStatus
     Up = 1,
     Warning = 2,
     Down = 3,
+}
+
+/// <summary>The optional looks a group can have. "none" is stored as itself, never as null.</summary>
+public static class GroupLook
+{
+    public const string None = "none";
+
+    public static readonly IReadOnlyList<string> BorderStyles = [None, "solid", "dashed", "dotted"];
 }
 
 /// <summary>The fixed palette the UI knows. Stored as keys so the look can change without a migration.</summary>

@@ -277,6 +277,47 @@ button {
   margin-bottom: 24px;
 }
 
+/* ── group looks (classes from groupLook.ts) ────────────────────────── */
+
+/* The group's own color, the same as its heading. */
+.gc-terra {
+  --group-color: oklch(58% 0.14 40);
+}
+.gc-amber {
+  --group-color: oklch(55% 0.12 65);
+}
+.gc-moss {
+  --group-color: oklch(50% 0.09 130);
+}
+.gc-teal {
+  --group-color: oklch(52% 0.09 195);
+}
+.gc-plum {
+  --group-color: oklch(50% 0.1 320);
+}
+.gc-rose {
+  --group-color: oklch(50% 0.11 340);
+}
+.gc-sky {
+  --group-color: oklch(50% 0.09 260);
+}
+.gc-clay {
+  --group-color: oklch(50% 0.14 25);
+}
+.group.framed {
+  padding: 12px 10px;
+  border-radius: 24px;
+}
+.group.framed.bd-solid {
+  border: 2px solid var(--group-color);
+}
+.group.framed.bd-dashed {
+  border: 2px dashed var(--group-color);
+}
+.group.framed.bd-dotted {
+  border: 3px dotted var(--group-color);
+}
+
 .sec {
   font-family: 'Kalam', cursive;
   font-size: 16px;
@@ -1119,6 +1160,10 @@ button {
   font-family: 'Kalam', cursive;
   font-size: 16px;
   color: inherit;
+  text-align: left;
+  /* a 44px target that takes no extra room in the heading row */
+  min-height: 44px;
+  margin-block: -11px;
 }
 .arrange-group-btns,
 .arrange-btns {
@@ -1191,17 +1236,121 @@ button {
   background: var(--paper);
   max-width: 92px;
 }
-.group-rename {
+.group-editor {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-family: 'Nunito', sans-serif;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 440px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--paper);
+  border: 1px solid var(--line-2);
 }
-.group-rename .input {
-  width: 170px;
-  padding: 6px 10px;
-  font-size: 14px;
+.group-editor fieldset {
+  border: none;
+  min-width: 0;
+}
+.group-editor legend {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-2);
+  margin-bottom: 4px;
+}
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+  gap: 8px;
+}
+.pick {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  cursor: pointer;
+}
+/* The real radio covers the whole choice, unseen: clicks, arrow keys and screen readers all get it. */
+.pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  cursor: pointer;
+}
+.pick input + span {
+  flex: 1;
+  pointer-events: none;
+}
+.pick input:focus-visible + span {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 5px;
+}
+.pick-swatch {
+  width: 30px;
+  height: 30px;
+  margin: auto;
+  flex: 0 0 30px !important;
+  border-radius: var(--blob);
+}
+.pick input:checked + .pick-swatch {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 4.5px var(--ink);
+}
+.pick-border {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 4px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-2);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.pick input:checked + .pick-border {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--ink);
+}
+.pick-line {
+  width: 80%;
+  height: 0;
+}
+.pick-line.bd-solid {
+  border-top: 3px solid var(--group-color);
+}
+.pick-line.bd-dashed {
+  border-top: 3px dashed var(--group-color);
+}
+.pick-line.bd-dotted {
+  border-top: 4px dotted var(--group-color);
+}
+.pick-line.bd-none {
+  height: 3px;
+}
+.editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.editor-actions .btn {
+  min-height: 44px;
+  padding-block: 8px;
+}
+/* A framed group is narrower: on a phone its tiles put the move controls on a second row. */
+@media (max-width: 767px) {
+  .group.framed .arrange-tile {
+    flex-wrap: wrap;
+  }
+  .group.framed .arrange-tile .tile-body {
+    flex-basis: calc(100% - 80px);
+  }
+  .group.framed .arrange-btns {
+    margin-left: auto;
+  }
 }
 .new-group {
   display: flex;
@@ -1523,6 +1672,9 @@ button {
   }
   .group {
     margin-bottom: 28px;
+  }
+  .group.framed {
+    padding: 16px;
   }
 
   .tile {

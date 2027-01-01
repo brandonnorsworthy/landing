@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Bookmark, Group } from '../api'
+import type { Bookmark, BorderStyle, Group, GroupEdit } from '../api'
+import { groupClass } from '../groupLook'
 import { PALETTE, displayUrl } from '../util'
 import { BookmarkIcon } from './Tile'
 
@@ -22,7 +23,7 @@ interface Props {
   groups: Group[]
   onMove: (id: number, groupId: number, index: number) => void
   onEdit: (b: Bookmark) => void
-  onRenameGroup: (g: Group, name: string, color: string) => void
+  onEditGroup: (g: Group, edit: GroupEdit) => void
   onMoveGroup: (g: Group, delta: -1 | 1) => void
   onDeleteGroup: (g: Group) => void
   onNewGroup: (name: string, external: boolean) => void
@@ -36,13 +37,15 @@ export function Arrange({
   groups,
   onMove,
   onEdit,
-  onRenameGroup,
+  onEditGroup,
   onMoveGroup,
   onDeleteGroup,
   onNewGroup,
 }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [renaming, setRenaming] = useState<number | null>(null)
+  const [editing, setEditing] = useState<{ id: number; draft: GroupEdit } | null>(null)
+  // The group whose editor just closed: its name button takes the focus back.
+  const refocus = useRef<number | null>(null)
   const [newName, setNewName] = useState('')
   const [newExternal, setNewExternal] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -122,28 +125,33 @@ export function Arrange({
       {groups.map((g, gi) => {
         const items = g.bookmarks.filter((b) => b.id !== drag?.id || !drag.target)
         const slotAt = drag?.target?.groupId === g.id ? drag.target.index : -1
+        const draft = editing?.id === g.id ? editing.draft : null
+        const look = draft ?? g
+        const close = () => {
+          refocus.current = g.id
+          setEditing(null)
+        }
         return (
-          <section className="group" key={g.id}>
-            <div className={`sec t-${g.color} arrange-head`}>
-              {renaming === g.id ? (
-                <GroupRename
-                  group={g}
-                  onDone={(name, color) => {
-                    setRenaming(null)
-                    if (name !== g.name || color !== g.color) onRenameGroup(g, name, color)
-                  }}
-                />
-              ) : (
-                <button
-                  type="button"
-                  className="link-btn sec-name"
-                  onClick={() => {
-                    setRenaming(g.id)
-                  }}
-                >
-                  {g.name} ✎{g.kind === 'external' && <span className="count"> external</span>}
-                </button>
-              )}
+          <section className={groupClass(look)} key={g.id}>
+            <div className={`sec t-${look.color} arrange-head`}>
+              <button
+                type="button"
+                className="link-btn sec-name"
+                aria-label={`Edit group ${g.name}`}
+                aria-expanded={draft !== null}
+                ref={(el) => {
+                  if (el && refocus.current === g.id) {
+                    refocus.current = null
+                    el.focus()
+                  }
+                }}
+                onClick={() => {
+                  const { name, color, borderStyle } = g
+                  setEditing({ id: g.id, draft: { name, color, borderStyle } })
+                }}
+              >
+                {look.name} ✎{g.kind === 'external' && <span className="count"> external</span>}
+              </button>
               <span className="arrange-group-btns">
                 <button
                   type="button"
@@ -170,6 +178,21 @@ export function Arrange({
                 )}
               </span>
             </div>
+            {draft && (
+              <GroupEditor
+                draft={draft}
+                onChange={(next) => {
+                  setEditing({ id: g.id, draft: next })
+                }}
+                onCancel={close}
+                onDone={() => {
+                  const edit = { ...draft, name: draft.name.trim() || g.name }
+                  close()
+                  if (edit.name !== g.name || edit.color !== g.color || edit.borderStyle !== g.borderStyle)
+                    onEditGroup(g, edit)
+                }}
+              />
+            )}
             <div className="grid arrange-list" data-drop-group={g.id}>
               {items.map((b, i) => (
                 <ArrangeSlot key={b.id} show={slotAt === i}>
@@ -337,15 +360,29 @@ function ArrangeTile({ b, group, groups, index, count, lifted, onHandleDown, onM
   )
 }
 
-function GroupRename({ group, onDone }: { group: Group; onDone: (name: string, color: string) => void }) {
-  const [name, setName] = useState(group.name)
-  const [color, setColor] = useState(group.color)
+const BORDERS: BorderStyle[] = ['none', 'solid', 'dashed', 'dotted']
+
+interface EditorProps {
+  draft: GroupEdit
+  onChange: (draft: GroupEdit) => void
+  onDone: () => void
+  onCancel: () => void
+}
+
+function GroupEditor({ draft, onChange, onDone, onCancel }: EditorProps) {
   return (
     <form
-      className="group-rename"
+      className="group-editor"
+      aria-label="Edit group"
       onSubmit={(e) => {
         e.preventDefault()
-        onDone(name.trim() || group.name, color)
+        onDone()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          onCancel()
+        }
       }}
     >
       <input
@@ -353,29 +390,59 @@ function GroupRename({ group, onDone }: { group: Group; onDone: (name: string, c
         aria-label="Group name"
         maxLength={40}
         autoFocus
-        value={name}
+        value={draft.name}
         onChange={(e) => {
-          setName(e.target.value)
+          onChange({ ...draft, name: e.target.value })
         }}
       />
-      <span className="swatches" role="radiogroup" aria-label="Group color">
-        {PALETTE.map((c) => (
-          <button
-            type="button"
-            key={c}
-            role="radio"
-            aria-checked={color === c}
-            aria-label={c}
-            className={`swatch c-${c}${color === c ? ' on' : ''}`}
-            onClick={() => {
-              setColor(c)
-            }}
-          />
-        ))}
-      </span>
-      <button type="submit" className="mini-btn">
-        done
-      </button>
+      <fieldset>
+        <legend>color</legend>
+        <div className="pick-grid">
+          {PALETTE.map((c) => (
+            <label key={c} className="pick">
+              <input
+                type="radio"
+                name="group-color"
+                aria-label={c}
+                checked={draft.color === c}
+                onChange={() => {
+                  onChange({ ...draft, color: c })
+                }}
+              />
+              <span className={`pick-swatch c-${c}`} />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>border</legend>
+        <div className={`pick-grid borders gc-${draft.color}`}>
+          {BORDERS.map((style) => (
+            <label key={style} className="pick">
+              <input
+                type="radio"
+                name="group-border"
+                checked={draft.borderStyle === style}
+                onChange={() => {
+                  onChange({ ...draft, borderStyle: style })
+                }}
+              />
+              <span className="pick-border">
+                <span className={`pick-line bd-${style}`} />
+                {style}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="editor-actions">
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          cancel
+        </button>
+        <button type="submit" className="btn primary">
+          done
+        </button>
+      </div>
     </form>
   )
 }

@@ -23,6 +23,8 @@ public sealed class LandingDb(DbContextOptions<LandingDb> options) : DbContext(o
             e.Property(g => g.Name).HasColumnName("name").HasMaxLength(Limits.GroupName).IsRequired();
             e.Property(g => g.Kind).HasColumnName("kind").HasConversion<string>().HasMaxLength(16);
             e.Property(g => g.Color).HasColumnName("color").HasMaxLength(16).IsRequired();
+            e.Property(g => g.BorderStyle).HasColumnName("border_style").HasMaxLength(16).IsRequired()
+                .HasDefaultValue(GroupLook.None);
             e.Property(g => g.SortOrder).HasColumnName("sort_order");
             e.Property(g => g.CreatedAt).HasColumnName("created_at");
             e.HasIndex(g => g.Name).IsUnique();

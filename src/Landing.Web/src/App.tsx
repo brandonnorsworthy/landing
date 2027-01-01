@@ -7,6 +7,7 @@ import { LockScreen } from './components/LockScreen'
 import { Settings } from './components/Settings'
 import { EmptyBoard, LoadError, NoResults, Skeleton } from './components/States'
 import { FavCard, Tile } from './components/Tile'
+import { groupClass } from './groupLook'
 import { copyText, greeting, useNow, useStored } from './util'
 
 const IDLE_MS = 2 * 60 * 1000
@@ -339,9 +340,11 @@ export function App() {
         onEdit={(b) => {
           setForm({ editing: b })
         }}
-        onRenameGroup={(g, name, color) => {
+        onEditGroup={(g, edit) => {
+          // Optimistic, so the group doesn't flash its old look while saving.
+          setBoard((b) => b && { ...b, groups: b.groups.map((x) => (x.id === g.id ? { ...x, ...edit } : x)) })
           api
-            .updateGroup(g.id, name, color)
+            .updateGroup(g.id, edit)
             .then(() => load())
             .catch(fail)
         }}
@@ -438,7 +441,7 @@ export function App() {
               </section>
             )}
             {groups.map((g) => (
-              <section className="group" key={g.id}>
+              <section className={groupClass(g)} key={g.id}>
                 <h2 className={`sec t-${g.color}`}>
                   {g.name} <span className="count">{g.bookmarks.length}</span>
                 </h2>

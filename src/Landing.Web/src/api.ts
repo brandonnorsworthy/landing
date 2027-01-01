@@ -3,6 +3,7 @@
 export type GroupKind = 'normal' | 'external'
 export type IconKind = 'initials' | 'favicon'
 export type LinkStatus = 'unknown' | 'up' | 'warning' | 'down'
+export type BorderStyle = 'none' | 'solid' | 'dashed' | 'dotted'
 
 export interface Bookmark {
   id: number
@@ -28,9 +29,13 @@ export interface Group {
   name: string
   kind: GroupKind
   color: string
+  borderStyle: BorderStyle
   sortOrder: number
   bookmarks: Bookmark[]
 }
+
+/** What the group editor changes. */
+export type GroupEdit = Pick<Group, 'name' | 'color' | 'borderStyle'>
 
 export interface Board {
   groups: Group[]
@@ -117,8 +122,7 @@ export const api = {
     request<undefined>('POST', `/api/bookmarks/${id}/move`, { groupId, index }),
   createGroup: (name: string, kind: GroupKind, color: string) =>
     request<{ id: number }>('POST', '/api/groups', { name, kind, color }),
-  updateGroup: (id: number, name: string, color: string) =>
-    request<undefined>('PUT', `/api/groups/${id}`, { name, color }),
+  updateGroup: (id: number, edit: GroupEdit) => request<undefined>('PUT', `/api/groups/${id}`, edit),
   deleteGroup: (id: number) => request<undefined>('DELETE', `/api/groups/${id}`),
   reorderGroups: (ids: number[]) => request<undefined>('POST', '/api/groups/reorder', { ids }),
 }
