@@ -3,6 +3,7 @@ import type { Bookmark, BorderStyle, Group, GroupEdit } from '../api'
 import type { DropTarget } from '../drag/dropTarget'
 import { useTileDrag } from '../drag/useTileDrag'
 import { groupClass } from '../groupLook'
+import { TEMPORARY, destinations, temporaryBefore } from '../temporary'
 import { PALETTE, displayUrl } from '../util'
 import { DropSlot } from './Groups'
 import { BookmarkIcon } from './Tile'
@@ -10,8 +11,10 @@ import { BookmarkIcon } from './Tile'
 interface Props {
   /** The browser's own board: nothing there is status-checked, so groups have no "external" choice. */
   local: boolean
+  /** Without their temporary bookmarks. */
   groups: Group[]
-  onMove: (id: number, groupId: number, index: number) => void
+  temporary: Bookmark[]
+  onMove: (id: number, groupId: number, beforeId: number | null) => void
   onDrop: (id: number, target: DropTarget) => void
   onDragging: (active: boolean) => void
   onEdit: (b: Bookmark) => void
@@ -28,6 +31,7 @@ interface Props {
 export function Arrange({
   local,
   groups,
+  temporary,
   onMove,
   onDrop,
   onDragging,
@@ -64,10 +68,14 @@ export function Arrange({
     [],
   )
 
+  const over = drag?.target.zone === TEMPORARY ? drag : null
+  const landsBefore = over && temporaryBefore(temporary, over.id)
+
   return (
     <div ref={root} className={`arrange${drag ? ' dragging' : ''}`}>
       {groups.map((g, gi) => {
         const slot = drag?.target.zone === String(g.id) ? drag : null
+        const hidden = temporary.filter((b) => b.groupId === g.id).length
         const draft = editing?.id === g.id ? editing.draft : null
         const look = draft ?? g
         const close = () => {
@@ -116,7 +124,7 @@ export function Arrange({
                 >
                   ↓
                 </button>
-                {g.bookmarks.length === 0 && (
+                {g.bookmarks.length + hidden === 0 && (
                   <button type="button" className="mini-btn red" onClick={() => onDeleteGroup(g)}>
                     delete group
                   </button>
@@ -142,28 +150,64 @@ export function Arrange({
                   {slot?.target.beforeId === b.id && <DropSlot height={slot.height} />}
                   <ArrangeTile
                     b={b}
-                    group={g}
                     groups={groups}
-                    index={i}
-                    count={g.bookmarks.length}
+                    arrows={{
+                      up: i > 0 ? () => onMove(b.id, g.id, g.bookmarks[i - 1]?.id ?? null) : null,
+                      down:
+                        i < g.bookmarks.length - 1
+                          ? () => onMove(b.id, g.id, g.bookmarks[i + 2]?.id ?? null)
+                          : null,
+                    }}
                     lifted={drag?.id === b.id}
                     onHandleDown={(e) => {
                       e.preventDefault()
                       start(e, b.id, 'handle')
                     }}
-                    onMove={onMove}
+                    onDrop={onDrop}
                     onEdit={onEdit}
                   />
                 </Fragment>
               ))}
               {slot?.target.beforeId === null && <DropSlot height={slot.height} />}
               {g.bookmarks.length === 0 && !slot && (
-                <div className="empty-group">empty: drag a tile here</div>
+                <div className="empty-group">
+                  empty: drag a tile here
+                  {hidden > 0 &&
+                    ` (${hidden} temporary ${hidden === 1 ? 'tile belongs' : 'tiles belong'} to this group)`}
+                </div>
               )}
             </div>
           </section>
         )
       })}
+      <section className={`group temporary${over ? ' over' : ''}`} data-drop-zone={TEMPORARY}>
+        <div className="sec">
+          temporary <span className="count">{temporary.length}</span>
+        </div>
+        <div className="grid arrange-list">
+          {temporary.map((b) => (
+            <Fragment key={b.id}>
+              {over && landsBefore === b.id && <DropSlot height={over.height} />}
+              <ArrangeTile
+                b={b}
+                groups={groups}
+                arrows={null}
+                lifted={drag?.id === b.id}
+                onHandleDown={(e) => {
+                  e.preventDefault()
+                  start(e, b.id, 'handle')
+                }}
+                onDrop={onDrop}
+                onEdit={onEdit}
+              />
+            </Fragment>
+          ))}
+          {over && landsBefore === null && <DropSlot height={over.height} />}
+          {temporary.length === 0 && !over && (
+            <div className="empty-group">empty: drag a tile here to make it temporary</div>
+          )}
+        </div>
+      </section>
 
       <form
         className="new-group"
@@ -207,17 +251,16 @@ export function Arrange({
 
 interface TileProps {
   b: Bookmark
-  group: Group
   groups: Group[]
-  index: number
-  count: number
+  /** null in the temporary section, whose order is fixed. */
+  arrows: { up: (() => void) | null; down: (() => void) | null } | null
   lifted: boolean
   onHandleDown: (e: React.PointerEvent<HTMLButtonElement>) => void
-  onMove: (id: number, groupId: number, index: number) => void
+  onDrop: (id: number, target: DropTarget) => void
   onEdit: (b: Bookmark) => void
 }
 
-function ArrangeTile({ b, group, groups, index, count, lifted, onHandleDown, onMove, onEdit }: TileProps) {
+function ArrangeTile({ b, groups, arrows, lifted, onHandleDown, onDrop, onEdit }: TileProps) {
   return (
     <div className={`tile arrange-tile${lifted ? ' lifted floating' : ''}`} data-tile-id={b.id}>
       <button type="button" className="handle" aria-label={`Drag ${b.name}`} onPointerDown={onHandleDown}>
@@ -237,36 +280,42 @@ function ArrangeTile({ b, group, groups, index, count, lifted, onHandleDown, onM
         <span className="tile-url">{displayUrl(b.url)}</span>
       </button>
       <span className="arrange-btns">
-        <button
-          type="button"
-          className="mini-btn"
-          disabled={index === 0}
-          aria-label={`Move ${b.name} up`}
-          onClick={() => onMove(b.id, group.id, index - 1)}
-        >
-          ↑
-        </button>
-        <button
-          type="button"
-          className="mini-btn"
-          disabled={index === count - 1}
-          aria-label={`Move ${b.name} down`}
-          onClick={() => onMove(b.id, group.id, index + 1)}
-        >
-          ↓
-        </button>
+        {arrows && (
+          <>
+            <button
+              type="button"
+              className="mini-btn"
+              disabled={!arrows.up}
+              aria-label={`Move ${b.name} up`}
+              onClick={() => arrows.up?.()}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="mini-btn"
+              disabled={!arrows.down}
+              aria-label={`Move ${b.name} down`}
+              onClick={() => arrows.down?.()}
+            >
+              ↓
+            </button>
+          </>
+        )}
         <select
           className="mini-select"
           aria-label={`Move ${b.name} to group`}
-          value={group.id}
+          value=""
           onChange={(e) => {
-            const target = groups.find((g) => g.id === Number(e.target.value))
-            if (target) onMove(b.id, target.id, target.bookmarks.length)
+            onDrop(b.id, { zone: e.target.value, beforeId: null })
           }}
         >
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.id === group.id ? 'move to…' : g.name}
+          <option value="" disabled>
+            move to…
+          </option>
+          {destinations(groups, b).map(({ to, label }) => (
+            <option key={to} value={to}>
+              {label}
             </option>
           ))}
         </select>

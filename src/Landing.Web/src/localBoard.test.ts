@@ -157,6 +157,33 @@ void test('edit, move, reorder, delete and undo', async () => {
   await assert.rejects(board.moveBookmark(a, 99, 0), fields({ groupId: /no longer/ }))
 })
 
+void test('a move can set or clear temporary, and keeps it when left out', async () => {
+  const { board } = setup()
+  const a = (await board.createBookmark(input({ name: 'a' }))).id
+  const b = (await board.createBookmark(input({ name: 'b' }))).id
+  const work = (await board.createGroup('work', 'normal', 'sky')).id
+  const home = (await board.board()).groups[0]?.id ?? 0
+  const flags = async () =>
+    (await board.board()).groups.map((g) => g.bookmarks.map((x) => [x.name, x.isTemporary]))
+  const marked = [
+    [
+      ['a', true],
+      ['b', false],
+    ],
+    [],
+  ]
+
+  await board.moveBookmark(a, home, 0, true)
+  assert.deepEqual(await flags(), marked)
+  await board.moveBookmark(a, home, 1)
+  await board.moveBookmark(b, home, 1)
+  assert.deepEqual(await flags(), marked)
+  await assert.rejects(board.moveBookmark(a, 99, 0, false), fields({ groupId: /no longer/ }))
+  assert.deepEqual(await flags(), marked)
+  await board.moveBookmark(a, work, 0, false)
+  assert.deepEqual(await flags(), [[['b', false]], [['a', false]]])
+})
+
 void test('groups: unique names, known looks, delete only when empty', async () => {
   const { board } = setup()
   const { id } = await board.createBookmark(input())

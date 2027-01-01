@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 - 2027-01-01
+
+**New**
+- Temporary bookmarks have their own section at the end of the board, newest first, with a link to it near the top.
+- Drag a bookmark in to make it temporary, or out to a group to keep it. "Move to" does the same.
+- "+ add something temporary" adds one in a single step: paste the address and press Enter.
+- Search for "temp" to list them all.
+
 ## 0.8.1 - 2027-01-01
 
 **Fixed**

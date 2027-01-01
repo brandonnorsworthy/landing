@@ -2030,3 +2030,54 @@ button {
     transform: none;
   }
 }
+
+/* ── the temporary section ──────────────────────────────────────────── */
+
+.group.temporary {
+  padding: 12px 10px;
+  border-radius: 24px;
+  background: oklch(93% 0.05 85);
+  scroll-margin-top: 12px;
+}
+.group.temporary > .sec {
+  color: oklch(45% 0.1 65);
+}
+.group.temporary > .sec .count,
+.group.temporary .add-tile,
+.group.temporary .empty-group {
+  color: oklch(44% 0.03 55);
+}
+/* A tile is held over it: the whole section takes it, since its order is fixed. */
+.group.temporary.over {
+  outline: 2.5px dashed var(--terra-btn);
+  outline-offset: -2px;
+}
+.jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-block: -11px;
+  margin-left: auto;
+  padding: 0 4px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* "move to" can list more than fits below the tile. */
+.menu {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (min-width: 768px) {
+  .group.temporary {
+    padding: 16px;
+  }
+  .jump {
+    margin-left: 8px;
+  }
+}

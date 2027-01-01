@@ -38,7 +38,11 @@ public sealed record BookmarkInput(
     bool IsTemporary,
     bool IsPrivate);
 
-public sealed record MoveInput(int GroupId, int Index);
+/// <summary>
+/// Index counts every bookmark of the group except the moved one, temporary ones included.
+/// IsTemporary left out (or null) keeps the stored value.
+/// </summary>
+public sealed record MoveInput(int GroupId, int Index, bool? IsTemporary = null);
 
 /// <summary>Create or edit a group. A look left out (or null) keeps the stored one; "none" clears it.</summary>
 public sealed record GroupInput(

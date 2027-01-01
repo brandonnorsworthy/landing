@@ -119,7 +119,8 @@ export interface BoardSource {
   updateBookmark: (id: number, input: BookmarkInput) => Promise<undefined>
   deleteBookmark: (id: number) => Promise<undefined>
   restoreBookmark: (id: number) => Promise<undefined>
-  moveBookmark: (id: number, groupId: number, index: number) => Promise<undefined>
+  /** `isTemporary` left out keeps what is stored. `index` counts the group's temporary bookmarks too. */
+  moveBookmark: (id: number, groupId: number, index: number, isTemporary?: boolean) => Promise<undefined>
   createGroup: (name: string, kind: GroupKind, color: string) => Promise<{ id: number }>
   updateGroup: (id: number, edit: GroupEdit) => Promise<undefined>
   deleteGroup: (id: number) => Promise<undefined>
@@ -134,8 +135,8 @@ export const api: BoardSource & { preview: (url: string) => Promise<Preview> } =
     request<undefined>('PUT', `/api/bookmarks/${id}`, input),
   deleteBookmark: (id: number) => request<undefined>('DELETE', `/api/bookmarks/${id}`),
   restoreBookmark: (id: number) => request<undefined>('POST', `/api/bookmarks/${id}/restore`),
-  moveBookmark: (id: number, groupId: number, index: number) =>
-    request<undefined>('POST', `/api/bookmarks/${id}/move`, { groupId, index }),
+  moveBookmark: (id: number, groupId: number, index: number, isTemporary?: boolean) =>
+    request<undefined>('POST', `/api/bookmarks/${id}/move`, { groupId, index, isTemporary }),
   createGroup: (name: string, kind: GroupKind, color: string) =>
     request<{ id: number }>('POST', '/api/groups', { name, kind, color }),
   updateGroup: (id: number, edit: GroupEdit) => request<undefined>('PUT', `/api/groups/${id}`, edit),

@@ -21,7 +21,7 @@ interface Props {
   /** null = add a new bookmark */
   editing: Bookmark | null
   /** For "add" from a search with no results, or "+ add to <group>". */
-  seed?: { name?: string; groupId?: number }
+  seed?: { name?: string; groupId?: number; isTemporary?: boolean }
   onClose: () => void
   onSaved: (message: string) => void
   onDelete: (b: Bookmark) => void
@@ -42,7 +42,7 @@ export function BookmarkForm({ source, local, groups, editing, seed, onClose, on
   const [iconKind, setIconKind] = useState<IconKind>(local ? 'initials' : (editing?.iconKind ?? 'favicon'))
   const [iconColor, setIconColor] = useState(editing?.iconColor ?? 'terra')
   const [isFavorite, setFavorite] = useState(editing?.isFavorite ?? false)
-  const [isTemporary, setTemporary] = useState(editing?.isTemporary ?? false)
+  const [isTemporary, setTemporary] = useState(editing?.isTemporary ?? seed?.isTemporary ?? false)
   const [isPrivate, setPrivate] = useState(editing?.isPrivate ?? false)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewing, setPreviewing] = useState(false)
@@ -129,10 +129,14 @@ export function BookmarkForm({ source, local, groups, editing, seed, onClose, on
     try {
       if (editing) {
         await source.updateBookmark(editing.id, input)
-        onSaved(`${finalName.trim()} saved`)
+        onSaved(
+          isTemporary === editing.isTemporary
+            ? `${finalName.trim()} saved`
+            : `${finalName.trim()} saved and moved to ${isTemporary ? 'temporary' : 'its group'}`,
+        )
       } else {
         await source.createBookmark(input)
-        onSaved(`${finalName.trim()} added`)
+        onSaved(`${finalName.trim()} added${isTemporary ? ' to temporary' : ''}`)
       }
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length > 0) {
@@ -240,7 +244,14 @@ export function BookmarkForm({ source, local, groups, editing, seed, onClose, on
         </div>
 
         <fieldset className="field">
-          <legend>Group{editing && <span className="soft"> (pick another to move it)</span>}</legend>
+          <legend>
+            Group
+            {isTemporary ? (
+              <span className="soft"> (where it goes if you keep it)</span>
+            ) : (
+              editing && <span className="soft"> (pick another to move it)</span>
+            )}
+          </legend>
           <div className="chips">
             {groups.map((g) => (
               <button
@@ -347,7 +358,7 @@ export function BookmarkForm({ source, local, groups, editing, seed, onClose, on
           <Switch label="Favorite" sub="pin to the top row" on={isFavorite} set={setFavorite} />
           <Switch
             label="Temporary"
-            sub="sandbox or throwaway; tagged on the tile"
+            sub="goes in the temporary section until you keep it"
             on={isTemporary}
             set={setTemporary}
           />
