@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api, type Board, type BoardSource, type Bookmark, type Group } from './api'
 import { Arrange } from './components/Arrange'
 import { BoardSwitch, type BoardMode } from './components/BoardSwitch'
 import { BookmarkForm } from './components/BookmarkForm'
 import { Changelog } from './components/Changelog'
+import { Groups, Results } from './components/Groups'
 import { LockScreen } from './components/LockScreen'
 import { Settings } from './components/Settings'
 import { EmptyBoard, LoadError, LocalBoardError, NoResults, Skeleton } from './components/States'
-import { FavCard, Tile } from './components/Tile'
-import { groupClass } from './groupLook'
+import { FavCard } from './components/Tile'
+import type { DropTarget } from './drag/dropTarget'
+import { indexFor, placeOf, relocate, type Place } from './drag/reorder'
 import { STORAGE_KEY, StorageError, createLocalBoard } from './localBoard'
 import { copyText, greeting, useNow, useStored } from './util'
 
@@ -77,23 +79,50 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
   const [autoRefresh, setAutoRefresh] = useStored<boolean>('landing.autoRefresh', true)
   const now = useNow(5000)
   const toastTimer = useRef<number | null>(null)
+  const [dragging, setDragging] = useState(false)
+  // Saving moves, and refreshes that arrive at a bad time.
+  const shown = useRef<Board | null>(null)
+  const sync = useRef({
+    /** Moves made so far, and how many of them aren't saved yet. */
+    moves: 0,
+    saving: 0,
+    queue: Promise.resolve(),
+    /** The board with only the saved moves, to go back to if one fails. */
+    settled: null as Board | null,
+    failed: false,
+    /** While a tile is lifted, a refresh waits here so nothing shifts under it. */
+    dragging: false,
+    held: null as (() => void) | null,
+  })
+  useLayoutEffect(() => {
+    shown.current = board
+  })
 
   const load = useCallback(async () => {
+    const at = sync.current.moves
+    let apply: () => void
     try {
       const b = await source.board()
-      setBoard(b)
-      setLoadFailed(false)
-      setLocalError(null)
-    } catch (e) {
-      setLoadFailed(true)
-      if (e instanceof StorageError) {
-        // No "last copy" here: editing what can't be read back would be refused anyway.
-        setBoard(null)
-        setLocalError(e)
+      apply = () => {
+        setBoard(b)
+        setLoadFailed(false)
+        setLocalError(null)
       }
-    } finally {
-      setLastTried(Date.now())
+    } catch (e) {
+      apply = () => {
+        setLoadFailed(true)
+        if (e instanceof StorageError) {
+          // No "last copy" here: editing what can't be read back would be refused anyway.
+          setBoard(null)
+          setLocalError(e)
+        }
+      }
     }
+    setLastTried(Date.now())
+    // Older than a move, or mid-save: it would flick the tile back. Every move ends in a load of its own.
+    if (at !== sync.current.moves || sync.current.saving > 0) return
+    if (sync.current.dragging) sync.current.held = apply
+    else apply()
   }, [source])
 
   // First load, with skeletons only if it is slow enough to notice.
@@ -101,8 +130,6 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
     const t = window.setTimeout(() => {
       setShowSkeleton(true)
     }, SKELETON_DELAY_MS)
-    // load() sets state only after its await, so this doesn't cascade renders.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load().finally(() => {
       window.clearTimeout(t)
     })
@@ -160,7 +187,7 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
   }, [])
 
   // While a modal or menu is open, the lock screen waits.
-  const blocked = form !== null || menu !== null || arranging || changelogFrom !== null
+  const blocked = dragging || form !== null || menu !== null || arranging || changelogFrom !== null
   const showLock = locked && !blocked
 
   const say = useCallback((text: string, undo?: () => void) => {
@@ -226,26 +253,65 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
 
   const move = useCallback(
     (id: number, groupId: number, index: number) => {
-      // Optimistic: reorder on screen, then confirm with the board's source.
-      setBoard((b) => {
-        if (!b) return b
-        const moving = b.groups.flatMap((g) => g.bookmarks).find((x) => x.id === id)
-        if (!moving) return b
-        const next = b.groups.map((g) => ({ ...g, bookmarks: g.bookmarks.filter((x) => x.id !== id) }))
-        const target = next.find((g) => g.id === groupId)
-        target?.bookmarks.splice(Math.max(0, Math.min(index, target.bookmarks.length)), 0, {
-          ...moving,
-          groupId,
+      const s = sync.current
+      if (s.saving === 0) s.settled = shown.current
+      s.moves++
+      s.saving++
+      s.held = null
+      const place: Place = { groupId, index }
+      // Optimistic: reorder on screen, then confirm with the board's source, one move at a time.
+      setBoard((b) => b && relocate(b, id, place))
+      s.queue = s.queue
+        .then(() => source.moveBookmark(id, groupId, index))
+        .then(
+          () => {
+            s.settled = s.settled && relocate(s.settled, id, place)
+            return null
+          },
+          (e: unknown) => {
+            s.failed = true
+            return { error: e }
+          },
+        )
+        .then((failure) => {
+          s.saving--
+          // Put it back here as well as reloading: with the site unreachable, the reload fails too.
+          if (s.saving === 0 && s.failed) {
+            s.failed = false
+            setBoard(s.settled)
+          }
+          if (failure) fail(failure.error)
+          else void load()
         })
-        return { ...b, groups: next }
-      })
-      source
-        .moveBookmark(id, groupId, index)
-        .then(() => load())
-        .catch(fail)
     },
     [source, load, fail],
   )
+
+  const moveWithUndo = (b: Bookmark, groupId: number, beforeId: number | null) => {
+    const from = board && placeOf(board, b.id)
+    const to = groups.find((g) => g.id === groupId)
+    if (!from || !to) return
+    const index = indexFor(board, b.id, groupId, beforeId)
+    if (from.groupId === groupId && from.index === index) return
+    move(b.id, groupId, index)
+    say(from.groupId === groupId ? `${b.name} moved` : `${b.name} moved to ${to.name}`, () => {
+      move(b.id, from.groupId, from.index)
+    })
+  }
+
+  const drop = (id: number, target: DropTarget) => {
+    const b = all.find((x) => x.id === id)
+    if (b) moveWithUndo(b, Number(target.zone), target.beforeId)
+  }
+
+  const holdRefreshes = useCallback((active: boolean) => {
+    setDragging(active)
+    sync.current.dragging = active
+    if (active) return
+    const { held } = sync.current
+    sync.current.held = null
+    held?.()
+  }, [])
 
   const remove = useCallback(
     (b: Bookmark) => {
@@ -298,6 +364,10 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
       .reorderGroups(ids)
       .then(() => load())
       .catch(fail)
+  }
+
+  const edit = (b: Bookmark) => {
+    setForm({ editing: b })
   }
 
   const openMenu = (b: Bookmark, anchor: HTMLElement) => {
@@ -409,9 +479,9 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
         local={local}
         groups={groups}
         onMove={move}
-        onEdit={(b) => {
-          setForm({ editing: b })
-        }}
+        onDrop={drop}
+        onDragging={holdRefreshes}
+        onEdit={edit}
         onEditGroup={(g, edit) => {
           // Optimistic, so the group doesn't flash its old look while saving.
           setBoard((b) => b && { ...b, groups: b.groups.map((x) => (x.id === g.id ? { ...x, ...edit } : x)) })
@@ -473,27 +543,16 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
           results.length === 0 ? (
             <NoResults query={query.trim()} onAdd={addButton({ name: query.trim() })} />
           ) : (
-            <section className="group">
-              <div className="sec t-terra">results</div>
-              <div className="grid">
-                {results.map((b) => {
-                  const g = groupOf(b)
-                  return g ? (
-                    <Tile
-                      key={b.id}
-                      b={b}
-                      group={g}
-                      now={now}
-                      paused={paused}
-                      local={local}
-                      onEdit={(x) => setForm({ editing: x })}
-                      onMenu={openMenu}
-                      onLocalFile={copyLocal}
-                    />
-                  ) : null
-                })}
-              </div>
-            </section>
+            <Results
+              results={results}
+              groups={groups}
+              now={now}
+              paused={paused}
+              local={local}
+              onEdit={edit}
+              onMenu={openMenu}
+              onLocalFile={copyLocal}
+            />
           )
         ) : (
           <>
@@ -514,31 +573,20 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
                 </div>
               </section>
             )}
-            {groups.map((g) => (
-              <section className={groupClass(g)} key={g.id}>
-                <h2 className={`sec t-${g.color}`}>
-                  {g.name} <span className="count">{g.bookmarks.length}</span>
-                </h2>
-                <div className="grid">
-                  {g.bookmarks.map((b) => (
-                    <Tile
-                      key={b.id}
-                      b={b}
-                      group={g}
-                      now={now}
-                      paused={paused}
-                      local={local}
-                      onEdit={(x) => setForm({ editing: x })}
-                      onMenu={openMenu}
-                      onLocalFile={copyLocal}
-                    />
-                  ))}
-                  <button type="button" className="add-tile" onClick={addButton({ groupId: g.id })}>
-                    + add to {g.name}
-                  </button>
-                </div>
-              </section>
-            ))}
+            <Groups
+              groups={groups}
+              now={now}
+              paused={paused}
+              local={local}
+              onEdit={edit}
+              onMenu={openMenu}
+              onLocalFile={copyLocal}
+              onAdd={(groupId) => {
+                setForm({ editing: null, seed: { groupId } })
+              }}
+              onDrop={drop}
+              onDragging={holdRefreshes}
+            />
           </>
         )}
       </>
@@ -629,16 +677,7 @@ function BoardView({ mode, onPick, takeFocus }: ViewProps) {
                     className="sub"
                     onClick={() => {
                       setMenu(null)
-                      move(menu.b.id, g.id, g.bookmarks.length)
-                      say(`${menu.b.name} moved to ${g.name}`, () => {
-                        const from = groups.find((x) => x.id === menu.b.groupId)
-                        if (from)
-                          move(
-                            menu.b.id,
-                            from.id,
-                            from.bookmarks.findIndex((x) => x.id === menu.b.id),
-                          )
-                      })
+                      moveWithUndo(menu.b, g.id, null)
                     }}
                   >
                     {g.name}

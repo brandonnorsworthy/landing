@@ -10,6 +10,7 @@ export function BookmarkIcon({ b, size }: { b: Bookmark; size: number }) {
         <img
           src={b.iconUrl}
           alt=""
+          draggable={false}
           width={Math.round(size * 0.6)}
           height={Math.round(size * 0.6)}
           onError={() => {
@@ -63,55 +64,53 @@ interface TileProps {
   paused: boolean
   /** The browser's own board: nothing is status-checked, so no dot and no status text. */
   local: boolean
-  onEdit: (b: Bookmark) => void
   onMenu: (b: Bookmark, anchor: HTMLElement) => void
   /** A file:/// tile was clicked: browsers won't open it from a website, so the board copies it instead. */
   onLocalFile: (b: Bookmark) => void
+  /** Picked up: drawn under the pointer, out of the page's flow. */
+  lifted: boolean
+  onPress: (e: React.PointerEvent<HTMLElement>) => void
+  /** Android sends a context menu event during a touch hold; that one must not open the menu. */
+  ownsContextMenu: (e: React.MouseEvent) => boolean
 }
 
-/** One bookmark. The whole tile is the link. Long-press (touch) or the ⋯ button edits it. */
-export function Tile({ b, group, now, paused, local, onEdit, onMenu, onLocalFile }: TileProps) {
+/**
+ * One bookmark. The whole tile is the link. Dragging moves it; a long press (touch) or the ⋯ button edits it.
+ */
+export function Tile({
+  b,
+  group,
+  now,
+  paused,
+  local,
+  onMenu,
+  onLocalFile,
+  lifted,
+  onPress,
+  ownsContextMenu,
+}: TileProps) {
   const external = group.kind === 'external'
   // A local file's line says what a click does, so it stays on either board.
   const status = local && !isLocalFile(b.url) ? null : statusLine(b, now, external, paused)
-  const press = useRef<number | null>(null)
-  const longPressed = useRef(false)
   const kebab = useRef<HTMLButtonElement>(null)
 
-  const startPress = (e: React.PointerEvent) => {
-    if (e.pointerType !== 'touch') return
-    longPressed.current = false
-    press.current = window.setTimeout(() => {
-      longPressed.current = true
-      onEdit(b)
-    }, 550)
-  }
-  const endPress = () => {
-    if (press.current !== null) window.clearTimeout(press.current)
-    press.current = null
-  }
-
   return (
-    <div className={`tile-wrap${external ? ' ext' : ''}`}>
+    <div
+      className={`tile-wrap${external ? ' ext' : ''}${lifted ? ' lifted floating' : ''}`}
+      data-tile-id={b.id}
+    >
       <a
         className="tile"
         href={b.url}
         rel="noreferrer"
-        onPointerDown={startPress}
-        onPointerUp={endPress}
-        onPointerLeave={endPress}
-        onPointerCancel={endPress}
+        draggable={false}
+        onPointerDown={onPress}
         onContextMenu={(e) => {
-          if (kebab.current) {
-            e.preventDefault()
-            onMenu(b, kebab.current)
-          }
+          e.preventDefault()
+          if (kebab.current && !ownsContextMenu(e)) onMenu(b, kebab.current)
         }}
         onClick={(e) => {
-          if (longPressed.current) {
-            e.preventDefault()
-            longPressed.current = false
-          } else if (isLocalFile(b.url)) {
+          if (isLocalFile(b.url)) {
             e.preventDefault()
             onLocalFile(b)
           }
