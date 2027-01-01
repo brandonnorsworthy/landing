@@ -4,11 +4,19 @@ interface Props {
   autoRefresh: boolean
   setAutoRefresh: (v: boolean) => void
   onLock: () => void
-  version: string
+  /** Gets the button, so focus can go back to it. */
+  onShowChangelog: (from: HTMLButtonElement) => void
 }
 
 /** Per-device settings (kept in this browser). The Earthy mode toggle from the prototype is gone: it did nothing. */
-export function Settings({ compact, setCompact, autoRefresh, setAutoRefresh, onLock, version }: Props) {
+export function Settings({
+  compact,
+  setCompact,
+  autoRefresh,
+  setAutoRefresh,
+  onLock,
+  onShowChangelog,
+}: Props) {
   return (
     <div className="settings">
       <h1 className="title kalam">settings</h1>
@@ -51,7 +59,16 @@ export function Settings({ compact, setCompact, autoRefresh, setAutoRefresh, onL
       <p className="hint settings-note">
         The lock screen is just a screensaver: one tap opens it. It comes back after 2 minutes idle.
       </p>
-      <p className="hint settings-note">landing {version}</p>
+      <button
+        type="button"
+        className="version-btn"
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          onShowChangelog(e.currentTarget)
+        }}
+      >
+        landing {__APP_VERSION__} · what&apos;s new
+      </button>
     </div>
   )
 }

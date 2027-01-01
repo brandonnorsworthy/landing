@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api, type Board, type Bookmark, type Group } from './api'
 import { Arrange } from './components/Arrange'
 import { BookmarkForm } from './components/BookmarkForm'
+import { Changelog } from './components/Changelog'
 import { LockScreen } from './components/LockScreen'
 import { Settings } from './components/Settings'
 import { EmptyBoard, LoadError, NoResults, Skeleton } from './components/States'
@@ -38,6 +39,8 @@ export function App() {
   const [menu, setMenu] = useState<Menu | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [locked, setLocked] = useState(false)
+  // The button that opened the changelog; null while it is closed.
+  const [changelogFrom, setChangelogFrom] = useState<HTMLButtonElement | null>(null)
   const [compact, setCompact] = useStored<boolean>('landing.compact', false)
   const [autoRefresh, setAutoRefresh] = useStored<boolean>('landing.autoRefresh', true)
   const now = useNow(5000)
@@ -106,7 +109,7 @@ export function App() {
   }, [])
 
   // While a modal or menu is open, the lock screen waits.
-  const blocked = form !== null || menu !== null || arranging
+  const blocked = form !== null || menu !== null || arranging || changelogFrom !== null
   const showLock = locked && !blocked
 
   const say = useCallback((text: string, undo?: () => void) => {
@@ -317,7 +320,7 @@ export function App() {
         onLock={() => {
           setLocked(true)
         }}
-        version={board?.version ?? ''}
+        onShowChangelog={setChangelogFrom}
       />
     )
   } else if (!board) {
@@ -608,6 +611,15 @@ export function App() {
             void load()
           }}
           onDelete={remove}
+        />
+      )}
+
+      {changelogFrom && (
+        <Changelog
+          onClose={() => {
+            setChangelogFrom(null)
+            changelogFrom.focus()
+          }}
         />
       )}
 
