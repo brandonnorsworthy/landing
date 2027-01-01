@@ -2,15 +2,21 @@ import { useEffect, useId, useRef, useState } from 'react'
 import {
   ApiError,
   api,
+  type BoardSource,
   type Bookmark,
   type BookmarkInput,
   type Group,
   type IconKind,
   type Preview,
 } from '../api'
+import { StorageError } from '../localBoard'
+import { checkUrl, findDuplicates } from '../localRules'
 import { PALETTE, fileName, initials, isLocalFile } from '../util'
 
 interface Props {
+  source: BoardSource
+  /** The browser's own board: nothing typed here may be sent to the server. */
+  local: boolean
   groups: Group[]
   /** null = add a new bookmark */
   editing: Bookmark | null
@@ -22,7 +28,7 @@ interface Props {
 }
 
 /** Add and edit. Bottom sheet on phone, centered modal on desktop (same markup, CSS decides). */
-export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete }: Props) {
+export function BookmarkForm({ source, local, groups, editing, seed, onClose, onSaved, onDelete }: Props) {
   const firstGroup = groups.find((g) => g.kind === 'normal') ?? groups[0]
   const [url, setUrl] = useState(editing?.url ?? '')
   const [name, setName] = useState(editing?.name ?? seed?.name ?? '')
@@ -33,7 +39,7 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
     editing?.groupId ?? seed?.groupId ?? firstGroup?.id ?? null,
   )
   const [newGroup, setNewGroup] = useState<string | null>(groups.length === 0 ? 'bookmarks' : null)
-  const [iconKind, setIconKind] = useState<IconKind>(editing?.iconKind ?? 'favicon')
+  const [iconKind, setIconKind] = useState<IconKind>(local ? 'initials' : (editing?.iconKind ?? 'favicon'))
   const [iconColor, setIconColor] = useState(editing?.iconColor ?? 'terra')
   const [isFavorite, setFavorite] = useState(editing?.isFavorite ?? false)
   const [isTemporary, setTemporary] = useState(editing?.isTemporary ?? false)
@@ -69,6 +75,11 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
   /** Looks the URL up (title, favicon, duplicates). Returns the name it suggests, if any. */
   const runPreview = async (): Promise<string | null> => {
     const u = url.trim()
+    if (local) {
+      // No lookup: only the address check the server's lookup would have reported.
+      setFields((f) => ({ ...f, url: u ? (checkUrl(u).error ?? '') : '' }))
+      return null
+    }
     if (!u || u === lastPreviewed.current) return null
     lastPreviewed.current = u
     setPreviewing(true)
@@ -90,7 +101,9 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
     }
   }
 
-  const duplicates = (preview?.duplicates ?? []).filter((d) => d.id !== editing?.id)
+  const duplicates = local
+    ? findDuplicates({ groups }, url, editing?.id ?? null)
+    : (preview?.duplicates ?? []).filter((d) => d.id !== editing?.id)
 
   const save = async (e: { preventDefault: () => void }) => {
     e.preventDefault()
@@ -115,10 +128,10 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
     }
     try {
       if (editing) {
-        await api.updateBookmark(editing.id, input)
+        await source.updateBookmark(editing.id, input)
         onSaved(`${finalName.trim()} saved`)
       } else {
-        await api.createBookmark(input)
+        await source.createBookmark(input)
         onSaved(`${finalName.trim()} added`)
       }
     } catch (err) {
@@ -126,9 +139,11 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
         setFields(err.fields)
       } else {
         setBanner(
-          err instanceof ApiError && err.status === 0
-            ? "The site didn't answer. Your changes are still here, so try again."
-            : `Something went wrong (${err instanceof Error ? err.message : 'unknown'}). Your changes are still here.`,
+          err instanceof StorageError
+            ? `${err.message} Your changes are still here.`
+            : err instanceof ApiError && err.status === 0
+              ? "The site didn't answer. Your changes are still here, so try again."
+              : `Something went wrong (${err instanceof Error ? err.message : 'unknown'}). Your changes are still here.`,
         )
       }
     } finally {
@@ -194,13 +209,17 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
             {fields.url ||
               (previewing
                 ? 'looking it up…'
-                : preview && isLocalFile(url.trim())
-                  ? 'local file: the board can’t read it, and clicking the tile copies the address'
-                  : preview
-                    ? preview.title || preview.faviconDataUrl
-                      ? `✓ found ${preview.title ? `"${preview.title}"` : 'it'}${preview.faviconDataUrl ? ' and its favicon' : ''}`
-                      : 'no title or favicon found; that’s fine'
-                    : 'paste it first: the name and icon fill in by themselves. Enter saves')}
+                : local
+                  ? isLocalFile(url.trim())
+                    ? 'local file: clicking the tile copies the address'
+                    : 'nothing is looked up: type a name, or leave it blank to use the file name or host. Enter saves'
+                  : preview && isLocalFile(url.trim())
+                    ? 'local file: the board can’t read it, and clicking the tile copies the address'
+                    : preview
+                      ? preview.title || preview.faviconDataUrl
+                        ? `✓ found ${preview.title ? `"${preview.title}"` : 'it'}${preview.faviconDataUrl ? ' and its favicon' : ''}`
+                        : 'no title or favicon found; that’s fine'
+                      : 'paste it first: the name and icon fill in by themselves. Enter saves')}
           </div>
         </div>
 
@@ -267,23 +286,25 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
         <fieldset className="field">
           <legend>Icon</legend>
           <div className="icon-pick">
-            <button
-              type="button"
-              className={`icon-opt${iconKind === 'favicon' ? ' on' : ''}`}
-              aria-pressed={iconKind === 'favicon'}
-              onClick={() => {
-                setIconKind('favicon')
-              }}
-            >
-              <span className="fav-icon" style={{ width: 30, height: 30 }}>
-                {iconPreview ? (
-                  <img src={iconPreview} alt="" width={18} height={18} />
-                ) : (
-                  <span className="soft">?</span>
-                )}
-              </span>
-              favicon
-            </button>
+            {!local && (
+              <button
+                type="button"
+                className={`icon-opt${iconKind === 'favicon' ? ' on' : ''}`}
+                aria-pressed={iconKind === 'favicon'}
+                onClick={() => {
+                  setIconKind('favicon')
+                }}
+              >
+                <span className="fav-icon" style={{ width: 30, height: 30 }}>
+                  {iconPreview ? (
+                    <img src={iconPreview} alt="" width={18} height={18} />
+                  ) : (
+                    <span className="soft">?</span>
+                  )}
+                </span>
+                favicon
+              </button>
+            )}
             <button
               type="button"
               className={`icon-opt${iconKind === 'initials' ? ' on' : ''}`}
@@ -317,7 +338,9 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
               ))}
             </div>
           </div>
-          <div className="hint">If no favicon is found, the tile uses initials on this color.</div>
+          {!local && (
+            <div className="hint">If no favicon is found, the tile uses initials on this color.</div>
+          )}
         </fieldset>
 
         <div className="switches">
@@ -328,12 +351,14 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
             on={isTemporary}
             set={setTemporary}
           />
-          <Switch
-            label="Private"
-            sub="saved now; hidden from guests once login ships"
-            on={isPrivate}
-            set={setPrivate}
-          />
+          {!local && (
+            <Switch
+              label="Private"
+              sub="saved now; hidden from guests once login ships"
+              on={isPrivate}
+              set={setPrivate}
+            />
+          )}
         </div>
 
         {duplicates.length > 0 && (
@@ -374,7 +399,10 @@ export function BookmarkForm({ groups, editing, seed, onClose, onSaved, onDelete
               <div id="del-title" className="kalam">
                 let {editing.name} go?
               </div>
-              <p>It comes off everyone's board. You can undo for a few seconds afterwards.</p>
+              <p>
+                It comes off {local ? "this browser's" : "everyone's"} board. You can undo for a few seconds
+                afterwards.
+              </p>
               <button
                 type="button"
                 className="btn primary red"

@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, api, type Board, type Bookmark, type Group } from './api'
+import { ApiError, api, type Board, type BoardSource, type Bookmark, type Group } from './api'
 import { Arrange } from './components/Arrange'
+import { BoardSwitch, type BoardMode } from './components/BoardSwitch'
 import { BookmarkForm } from './components/BookmarkForm'
 import { Changelog } from './components/Changelog'
 import { LockScreen } from './components/LockScreen'
 import { Settings } from './components/Settings'
-import { EmptyBoard, LoadError, NoResults, Skeleton } from './components/States'
+import { EmptyBoard, LoadError, LocalBoardError, NoResults, Skeleton } from './components/States'
 import { FavCard, Tile } from './components/Tile'
 import { groupClass } from './groupLook'
+import { STORAGE_KEY, StorageError, createLocalBoard } from './localBoard'
 import { copyText, greeting, useNow, useStored } from './util'
 
 const IDLE_MS = 2 * 60 * 1000
 const REFRESH_MS = 30 * 1000
 const RETRY_MS = 15 * 1000
 const SKELETON_DELAY_MS = 300
+
+const localBoard = createLocalBoard(() => window.localStorage)
 
 type Tab = 'dashboard' | 'settings'
 type FormState = { editing: Bookmark | null; seed?: { name?: string; groupId?: number } } | null
@@ -29,6 +33,33 @@ interface Menu {
 }
 
 export function App() {
+  const [stored, setStored] = useStored<string>('landing.board', 'shared')
+  const mode: BoardMode = stored === 'browser' ? 'browser' : 'shared'
+  const switched = useRef(false)
+  const pick = (next: BoardMode) => {
+    switched.current = true
+    setStored(next)
+  }
+  const takeFocus = useCallback(() => {
+    const was = switched.current
+    switched.current = false
+    return was
+  }, [])
+  // Keyed by board: switching starts clean, so no form, menu, undo, search, arrange or late reply of one
+  // board can reach the other.
+  return <BoardView key={mode} mode={mode} onPick={pick} takeFocus={takeFocus} />
+}
+
+interface ViewProps {
+  mode: BoardMode
+  onPick: (mode: BoardMode) => void
+  takeFocus: () => boolean
+}
+
+function BoardView({ mode, onPick, takeFocus }: ViewProps) {
+  const local = mode === 'browser'
+  const source: BoardSource = local ? localBoard : api
+  const [localError, setLocalError] = useState<StorageError | null>(null)
   const [board, setBoard] = useState<Board | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [lastTried, setLastTried] = useState(() => Date.now())
@@ -49,15 +80,21 @@ export function App() {
 
   const load = useCallback(async () => {
     try {
-      const b = await api.board()
+      const b = await source.board()
       setBoard(b)
       setLoadFailed(false)
-    } catch {
+      setLocalError(null)
+    } catch (e) {
       setLoadFailed(true)
+      if (e instanceof StorageError) {
+        // No "last copy" here: editing what can't be read back would be refused anyway.
+        setBoard(null)
+        setLocalError(e)
+      }
     } finally {
       setLastTried(Date.now())
     }
-  }, [])
+  }, [source])
 
   // First load, with skeletons only if it is slow enough to notice.
   useEffect(() => {
@@ -74,8 +111,21 @@ export function App() {
     }
   }, [load])
 
+  // The browser board changes only here or in another tab, so it listens instead of polling.
+  useEffect(() => {
+    if (!local) return
+    const changed = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) void load()
+    }
+    window.addEventListener('storage', changed)
+    return () => {
+      window.removeEventListener('storage', changed)
+    }
+  }, [local, load])
+
   // Auto-refresh (setting), and retry while the board can't load.
   useEffect(() => {
+    if (local) return
     const every = loadFailed ? RETRY_MS : autoRefresh ? REFRESH_MS : 0
     if (!every) return
     const t = window.setInterval(() => {
@@ -84,7 +134,7 @@ export function App() {
     return () => {
       window.clearInterval(t)
     }
-  }, [autoRefresh, loadFailed, load])
+  }, [local, autoRefresh, loadFailed, load])
 
   // Cosmetic idle screen after 2 minutes without input. Not security.
   useEffect(() => {
@@ -136,9 +186,11 @@ export function App() {
   const fail = useCallback(
     (e: unknown) => {
       say(
-        e instanceof ApiError && e.status === 0
-          ? "couldn't reach the site; nothing changed"
-          : `that didn't work: ${e instanceof Error ? e.message : 'unknown error'}`,
+        e instanceof StorageError
+          ? `${e.message} Nothing changed.`
+          : e instanceof ApiError && e.status === 0
+            ? "couldn't reach the site; nothing changed"
+            : `that didn't work: ${e instanceof Error ? e.message : 'unknown error'}`,
       )
       void load()
     },
@@ -174,7 +226,7 @@ export function App() {
 
   const move = useCallback(
     (id: number, groupId: number, index: number) => {
-      // Optimistic: reorder locally, then confirm with the server.
+      // Optimistic: reorder on screen, then confirm with the board's source.
       setBoard((b) => {
         if (!b) return b
         const moving = b.groups.flatMap((g) => g.bookmarks).find((x) => x.id === id)
@@ -187,24 +239,24 @@ export function App() {
         })
         return { ...b, groups: next }
       })
-      api
+      source
         .moveBookmark(id, groupId, index)
         .then(() => load())
         .catch(fail)
     },
-    [load, fail],
+    [source, load, fail],
   )
 
   const remove = useCallback(
     (b: Bookmark) => {
       setForm(null)
       setMenu(null)
-      api
+      source
         .deleteBookmark(b.id)
         .then(async () => {
           await load()
           say(`${b.name} deleted`, () => {
-            api
+            source
               .restoreBookmark(b.id)
               .then(async () => {
                 await load()
@@ -215,12 +267,12 @@ export function App() {
         })
         .catch(fail)
     },
-    [load, say, fail],
+    [source, load, say, fail],
   )
 
   const toggleFavorite = (b: Bookmark) => {
     setMenu(null)
-    api
+    source
       .updateBookmark(b.id, {
         name: b.name,
         url: b.url,
@@ -242,7 +294,7 @@ export function App() {
     const j = i + delta
     if (j < 0 || j >= ids.length) return
     ;[ids[i], ids[j]] = [ids[j] ?? g.id, g.id]
-    api
+    source
       .reorderGroups(ids)
       .then(() => load())
       .catch(fail)
@@ -325,16 +377,36 @@ export function App() {
       />
     )
   } else if (!board) {
-    body = loadFailed ? (
+    body = localError ? (
+      <LocalBoardError
+        error={localError}
+        onRetry={() => void load()}
+        onCopy={() => {
+          void copyText(localBoard.savedText() ?? '').then((ok) => {
+            say(ok ? 'copied the saved text' : "couldn't copy it here")
+          })
+        }}
+        onStartOver={() => {
+          try {
+            localBoard.setAside()
+          } catch (e) {
+            fail(e)
+            return
+          }
+          void load()
+        }}
+      />
+    ) : loadFailed ? (
       <LoadError onRetry={() => void load()} lastTried={lastTried} now={now} />
     ) : showSkeleton ? (
       <Skeleton />
     ) : null
   } else if (board.groups.every((g) => g.bookmarks.length === 0) && !arranging) {
-    body = <EmptyBoard onAdd={addButton()} />
+    body = <EmptyBoard local={local} onAdd={addButton()} />
   } else if (arranging) {
     body = (
       <Arrange
+        local={local}
         groups={groups}
         onMove={move}
         onEdit={(b) => {
@@ -343,20 +415,20 @@ export function App() {
         onEditGroup={(g, edit) => {
           // Optimistic, so the group doesn't flash its old look while saving.
           setBoard((b) => b && { ...b, groups: b.groups.map((x) => (x.id === g.id ? { ...x, ...edit } : x)) })
-          api
+          source
             .updateGroup(g.id, edit)
             .then(() => load())
             .catch(fail)
         }}
         onMoveGroup={moveGroup}
         onDeleteGroup={(g) => {
-          api
+          source
             .deleteGroup(g.id)
             .then(() => load())
             .catch(fail)
         }}
         onNewGroup={(name, external) => {
-          api
+          source
             .createGroup(name, external ? 'external' : 'normal', external ? 'plum' : 'terra')
             .then(() => load())
             .catch(fail)
@@ -413,6 +485,7 @@ export function App() {
                       group={g}
                       now={now}
                       paused={paused}
+                      local={local}
                       onEdit={(x) => setForm({ editing: x })}
                       onMenu={openMenu}
                       onLocalFile={copyLocal}
@@ -434,6 +507,7 @@ export function App() {
                       b={b}
                       external={groupOf(b)?.kind === 'external'}
                       paused={paused}
+                      local={local}
                       onLocalFile={copyLocal}
                     />
                   ))}
@@ -453,6 +527,7 @@ export function App() {
                       group={g}
                       now={now}
                       paused={paused}
+                      local={local}
                       onEdit={(x) => setForm({ editing: x })}
                       onMenu={openMenu}
                       onLocalFile={copyLocal}
@@ -474,6 +549,9 @@ export function App() {
     <div className={`app${compact ? ' compact' : ''}`}>
       <main className="scroll">
         {header}
+        {tab === 'dashboard' && !arranging && (
+          <BoardSwitch mode={mode} onPick={onPick} takeFocus={takeFocus} />
+        )}
         {body}
       </main>
 
@@ -602,6 +680,8 @@ export function App() {
 
       {form && (
         <BookmarkForm
+          source={source}
+          local={local}
           groups={groups}
           editing={form.editing}
           seed={form.seed}

@@ -24,7 +24,7 @@ export function Settings({
         <label className="sw">
           <span className="txt">
             <b>Auto-refresh status</b>
-            <span>reload the board every 30 seconds</span>
+            <span>reload the shared board every 30 seconds</span>
           </span>
           <input
             type="checkbox"

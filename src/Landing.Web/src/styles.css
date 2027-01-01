@@ -1872,3 +1872,55 @@ button {
     transition: none !important;
   }
 }
+
+/* ── which board ────────────────────────────────────────────────────── */
+
+.board-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 16px;
+}
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--paper);
+  border: 1.5px solid var(--line-2);
+}
+.segmented button {
+  min-height: 44px;
+  min-width: 112px;
+  padding: 0 16px;
+  border-radius: 13px;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.board-note {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.empty-actions .btn {
+  min-height: 44px;
+}
+@media (max-width: 767px) {
+  .segmented,
+  .segmented button {
+    flex: 1;
+  }
+}

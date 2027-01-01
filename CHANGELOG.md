@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 - 2027-01-01
+
+**New**
+- A second board kept only in this browser, for temporary links. Switch between "shared" and "this browser" at the top of the dashboard.
+- It has its own groups and bookmarks, and nothing on it is sent to the server. Clearing browser data erases it, and each web address keeps its own copy.
+- On that board you type names yourself, icons are initials, and there is no status check.
+
 ## 0.6.1 - 2027-01-01
 
 **Fixed**
