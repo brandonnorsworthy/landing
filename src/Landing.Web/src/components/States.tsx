@@ -1,3 +1,4 @@
+import type { StorageError } from '../localBoard'
 import { ago } from '../util'
 
 function Blobs({ sad }: { sad?: boolean }) {
@@ -10,14 +11,15 @@ function Blobs({ sad }: { sad?: boolean }) {
   )
 }
 
-export function EmptyBoard({ onAdd }: { onAdd: () => void }) {
+export function EmptyBoard({ local, onAdd }: { local: boolean; onAdd: () => void }) {
   return (
     <div className="empty">
       <Blobs />
       <h3>nothing here yet</h3>
       <p>
-        Add the places you go most, like Arcane, Plex or the router, and they'll be one tap away on every
-        device.
+        {local
+          ? 'Add the links you want to hang on to for a while. They stay in this browser and are never sent to the server.'
+          : "Add the places you go most, like Arcane, Plex or the router, and they'll be one tap away on every device."}
       </p>
       <button type="button" className="btn primary" onClick={onAdd}>
         + add your first bookmark
@@ -49,6 +51,46 @@ export function LoadError({
       <div className="hint">
         retrying by itself every 15s · last tried {ago(new Date(lastTried).toISOString(), now)}
       </div>
+    </div>
+  )
+}
+
+/** The browser's board can't be shown. Nothing stored is changed unless "set it aside" is pressed. */
+export function LocalBoardError({
+  error,
+  onRetry,
+  onCopy,
+  onStartOver,
+}: {
+  error: StorageError
+  onRetry: () => void
+  onCopy: () => void
+  onStartOver: () => void
+}) {
+  return (
+    <div className="empty" role="alert">
+      <Blobs sad />
+      <h3>can't open this browser's board</h3>
+      <p>{error.message}</p>
+      <div className="empty-actions">
+        {error.problem === 'blocked' ? (
+          <button type="button" className="btn primary" onClick={onRetry}>
+            try again
+          </button>
+        ) : (
+          <button type="button" className="btn ghost" onClick={onCopy}>
+            copy the saved text
+          </button>
+        )}
+        {error.problem === 'unreadable' && (
+          <button type="button" className="btn primary" onClick={onStartOver}>
+            set it aside and start over
+          </button>
+        )}
+      </div>
+      {error.problem === 'unreadable' && (
+        <div className="hint">setting it aside keeps a copy in this browser</div>
+      )}
     </div>
   )
 }

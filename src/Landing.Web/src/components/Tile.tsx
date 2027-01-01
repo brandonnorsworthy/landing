@@ -61,6 +61,8 @@ interface TileProps {
   group: Group
   now: number
   paused: boolean
+  /** The browser's own board: nothing is status-checked, so no dot and no status text. */
+  local: boolean
   onEdit: (b: Bookmark) => void
   onMenu: (b: Bookmark, anchor: HTMLElement) => void
   /** A file:/// tile was clicked: browsers won't open it from a website, so the board copies it instead. */
@@ -68,8 +70,10 @@ interface TileProps {
 }
 
 /** One bookmark. The whole tile is the link. Long-press (touch) or the ⋯ button edits it. */
-export function Tile({ b, group, now, paused, onEdit, onMenu, onLocalFile }: TileProps) {
+export function Tile({ b, group, now, paused, local, onEdit, onMenu, onLocalFile }: TileProps) {
   const external = group.kind === 'external'
+  // A local file's line says what a click does, so it stays on either board.
+  const status = local && !isLocalFile(b.url) ? null : statusLine(b, now, external, paused)
   const press = useRef<number | null>(null)
   const longPressed = useRef(false)
   const kebab = useRef<HTMLButtonElement>(null)
@@ -118,17 +122,20 @@ export function Tile({ b, group, now, paused, onEdit, onMenu, onLocalFile }: Til
           <span className="tile-name">{b.name}</span>
           <span className="tile-url desk-line">{displayUrl(b.url)}</span>
           <span className={`tile-url phone-line${b.status === 'down' && !external && !paused ? ' bad' : ''}`}>
-            {displayUrl(b.url)} · {statusLine(b, now, external, paused)}
+            {displayUrl(b.url)}
+            {status && ` · ${status}`}
           </span>
-          <span className={`tile-check${b.status === 'down' && !external && !paused ? ' bad' : ''}`}>
-            {statusLine(b, now, external, paused)}
-          </span>
+          {status && (
+            <span className={`tile-check${b.status === 'down' && !external && !paused ? ' bad' : ''}`}>
+              {status}
+            </span>
+          )}
         </span>
         <span className="tile-tags">
           {b.isTemporary && <b className="tag temp">temporary</b>}
           {b.isPrivate && <b className="tag priv">private</b>}
         </span>
-        <StatusDot b={b} external={external} paused={paused} />
+        {(!local || isLocalFile(b.url)) && <StatusDot b={b} external={external} paused={paused} />}
       </a>
       <button
         ref={kebab}
@@ -150,11 +157,13 @@ export function FavCard({
   b,
   external,
   paused,
+  local,
   onLocalFile,
 }: {
   b: Bookmark
   external: boolean
   paused: boolean
+  local: boolean
   onLocalFile: (b: Bookmark) => void
 }) {
   return (
@@ -162,7 +171,7 @@ export function FavCard({
       className="fav-card"
       href={b.url}
       rel="noreferrer"
-      title={statusTitle(b, external)}
+      title={local && !isLocalFile(b.url) ? undefined : statusTitle(b, external)}
       onClick={(e) => {
         if (isLocalFile(b.url)) {
           e.preventDefault()
@@ -172,7 +181,7 @@ export function FavCard({
     >
       <span className="fav-icon-wrap">
         <BookmarkIcon b={b} size={52} />
-        {!external && !isLocalFile(b.url) && <StatusDot b={b} external={false} paused={paused} />}
+        {!local && !external && !isLocalFile(b.url) && <StatusDot b={b} external={false} paused={paused} />}
       </span>
       <span className="nm">{b.name}</span>
     </a>

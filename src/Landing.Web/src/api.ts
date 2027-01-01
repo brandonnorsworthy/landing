@@ -112,7 +112,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   throw new ApiError(res.status, problem.detail ?? problem.title ?? `HTTP ${res.status}`, fields)
 }
 
-export const api = {
+/** What the page needs from a board. The server's (`api`) and the browser's own (localBoard.ts) both do it. */
+export interface BoardSource {
+  board: () => Promise<Board>
+  createBookmark: (input: BookmarkInput) => Promise<{ id: number }>
+  updateBookmark: (id: number, input: BookmarkInput) => Promise<undefined>
+  deleteBookmark: (id: number) => Promise<undefined>
+  restoreBookmark: (id: number) => Promise<undefined>
+  moveBookmark: (id: number, groupId: number, index: number) => Promise<undefined>
+  createGroup: (name: string, kind: GroupKind, color: string) => Promise<{ id: number }>
+  updateGroup: (id: number, edit: GroupEdit) => Promise<undefined>
+  deleteGroup: (id: number) => Promise<undefined>
+  reorderGroups: (ids: number[]) => Promise<undefined>
+}
+
+export const api: BoardSource & { preview: (url: string) => Promise<Preview> } = {
   board: () => request<Board>('GET', '/api/board'),
   preview: (url: string) => request<Preview>('POST', '/api/preview', { url }),
   createBookmark: (input: BookmarkInput) => request<{ id: number }>('POST', '/api/bookmarks', input),

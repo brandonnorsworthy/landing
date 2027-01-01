@@ -20,6 +20,8 @@ interface Drag {
 }
 
 interface Props {
+  /** The browser's own board: nothing there is status-checked, so groups have no "external" choice. */
+  local: boolean
   groups: Group[]
   onMove: (id: number, groupId: number, index: number) => void
   onEdit: (b: Bookmark) => void
@@ -34,6 +36,7 @@ interface Props {
  * or use ↑/↓ and "move to" without dragging. Tiles don't open as links here.
  */
 export function Arrange({
+  local,
   groups,
   onMove,
   onEdit,
@@ -258,16 +261,18 @@ export function Arrange({
             setNewName(e.target.value)
           }}
         />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={newExternal}
-            onChange={(e) => {
-              setNewExternal(e.target.checked)
-            }}
-          />
-          external links (no status checks)
-        </label>
+        {!local && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={newExternal}
+              onChange={(e) => {
+                setNewExternal(e.target.checked)
+              }}
+            />
+            external links (no status checks)
+          </label>
+        )}
         <button type="submit" className="btn ghost">
           + add group
         </button>
