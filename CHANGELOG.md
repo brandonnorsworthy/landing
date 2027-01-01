@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1 - 2027-01-01
+
+**Fixed**
+- Moving a tile no longer fails now and then when its status is being checked at the same moment.
+
 ## 0.9.0 - 2027-01-01
 
 **New**
