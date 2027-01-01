@@ -97,4 +97,15 @@ public sealed class Errors
         errors.Add(field, "Pick one of the colors.");
         return Palette.Keys[0];
     }
+
+    public static string CleanBorderStyle(string value, Errors errors)
+    {
+        if (GroupLook.BorderStyles.Contains(value))
+        {
+            return value;
+        }
+
+        errors.Add("borderStyle", "Pick one of the border styles.");
+        return GroupLook.None;
+    }
 }
