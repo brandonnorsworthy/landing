@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 - 2027-01-01
+
+**New**
+- Drag a tile to another group, or to a new spot in its own. With a mouse, just drag it. On a phone, hold it until it lifts, then move it.
+- Undo puts a moved tile back exactly where it was. Press Esc while dragging to cancel.
+
+**Changed**
+- On a phone, hold a tile and let go to edit it. The form now opens when you lift your finger.
+- Arrange scrolls the page when you drag near the top or bottom edge.
+
+**Fixed**
+- If a move can't be saved, the tile goes back instead of looking moved.
+
 ## 0.7.0 - 2027-01-01
 
 **New**
