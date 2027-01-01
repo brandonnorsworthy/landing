@@ -2,6 +2,9 @@
 # Triggered by pushes to main (tags: latest + sha-<short>) and by v* tag pushes
 # (tags: X.Y.Z + sha-<short>). Release process: tag vX.Y.Z on a green main.
 #
+# A v* tag must match <Version> and have a CHANGELOG.md entry. The image is built once, scanned, and that
+# same image is pushed, so nothing is published before the scan passes.
+#
 # Gating: the `release` job needs the reusable `ci` workflow (build, format, tests on Postgres, page checks,
 # Docker build) to pass first. Only `release` gets `packages: write`.
 name: release
@@ -34,6 +37,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Check the tag has a matching version and changelog entry
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG#v}
+          code=$(sed -n 's|.*<Version>\([^<]*\)</Version>.*|\1|p' Directory.Build.props | head -n1)
+          if [ "$version" != "$code" ]; then
+            echo "::error::tag $TAG does not match <Version> $code in Directory.Build.props"
+            exit 1
+          fi
+          if ! awk -v h="## $version - " 'index($0, h) == 1 { f = 1 } END { exit !f }' CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version - <date>' entry"
+            exit 1
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -54,40 +73,49 @@ jobs:
             type=semver,pattern={{version}}
             type=sha
 
-      - name: Build & push image
+      # Loaded into the local Docker engine only; nothing is pushed until the scan below passes.
+      - name: Build image (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          push: false
+          load: true
+          tags: landing:scan
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           platforms: linux/amd64
-
-      # Every tag points at the same digest; scan the immutable sha-* one.
-      # metadata-action multi-line outputs can carry CRLF, so strip \r first.
-      - name: Pick a tag to scan
-        id: scantag
-        env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          cleaned=$(printf '%s\n' "$TAGS" | tr -d '\r')
-          ref=$(printf '%s\n' "$cleaned" | grep -m1 'sha-' || printf '%s\n' "$cleaned" | head -n1)
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          docker pull "$ref"
+          # Attestations turn the result into a manifest list, which `load` can't put in the local engine.
+          provenance: false
+          sbom: false
 
       - name: Trivy scan (HIGH/CRITICAL, ignore-unfixed)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ steps.scantag.outputs.ref }}
+          image-ref: landing:scan
           ignore-unfixed: true
           format: table
           output: trivy-report.txt
           exit-code: "1"
           severity: HIGH,CRITICAL
           scanners: vuln,secret,misconfig
+
+      # The exact image that was just scanned, under every tag. Skipped when the scan fails.
+      # metadata-action multi-line outputs can carry CRLF, so strip \r.
+      - name: Push the scanned image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          mapfile -t tags < <(printf '%s\n' "$TAGS" | tr -d '\r' | sed '/^$/d')
+          if [ "${#tags[@]}" -eq 0 ]; then
+            echo "::error::no tags to push"
+            exit 1
+          fi
+          for tag in "${tags[@]}"; do
+            docker tag landing:scan "$tag"
+            docker push "$tag"
+          done
 
       - name: Upload Trivy report
         if: always()
