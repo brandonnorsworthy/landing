@@ -169,6 +169,28 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
     }
 
     [Fact]
+    public async Task Preview_of_loopback_reads_nothing_unless_the_test_switch_allows_it()
+    {
+        await using var site = await FakeSite.StartAsync();
+        var input = new PreviewInput(site.BaseUrl + "/page");
+        var allowed = (await (await _http.PostAsJsonAsync("/api/preview", input, Json)).Content.ReadFromJsonAsync<PreviewDto>(Json))!;
+        Assert.Equal("Test & Site", allowed.Title);
+
+        await using var guarded = new LandingFactory(db, allowLoopback: false);
+        using var http = guarded.CreateClient();
+        var res = await http.PostAsJsonAsync("/api/preview", input, Json);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var refused = (await res.Content.ReadFromJsonAsync<PreviewDto>(Json))!;
+        Assert.Null(refused.Title);
+        Assert.Null(refused.FaviconDataUrl);
+
+        var saved = await http.PostAsJsonAsync("/api/bookmarks",
+            new BookmarkInput("Self", site.BaseUrl + "/page", null, "guarded", IconKind.Favicon, "teal", false, false, false), Json);
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        Assert.False((await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("faviconFound").GetBoolean());
+    }
+
+    [Fact]
     public async Task Svg_favicons_are_refused_and_saved_favicons_are_served_sandboxed()
     {
         await using var site = await FakeSite.StartAsync();

@@ -57,6 +57,7 @@ public sealed class LinkProbe(IHttpClientFactory httpFactory, IOptions<StatusChe
 
     private static string Describe(HttpRequestException ex) => ex.InnerException switch
     {
+        AddressRefusedException => "address not allowed",
         SocketException { SocketErrorCode: SocketError.ConnectionRefused } => "connection refused",
         SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.TryAgain } => "name not found",
         SocketException { SocketErrorCode: SocketError.HostUnreachable or SocketError.NetworkUnreachable } => "host unreachable",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 - 2027-01-01
+
+**Fixed**
+- Looking up a new bookmark can no longer reach inside the site's own container or its private networks. Everything on your home network still works.
+
 ## 0.6.0 - 2027-01-01
 
 **New**
