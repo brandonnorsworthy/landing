@@ -17,7 +17,10 @@ public sealed class ProbeTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _site = await FakeSite.StartAsync();
-        _services = new ServiceCollection().AddLandingHttpClients().BuildServiceProvider();
+        _services = new ServiceCollection()
+            .AddLandingHttpClients()
+            .Configure<AddressGuardOptions>(o => o.AllowLoopback = true)
+            .BuildServiceProvider();
         _probe = new LinkProbe(
             _services.GetRequiredService<IHttpClientFactory>(),
             // Wide margins: CI runners can be slow on a first request.

@@ -45,12 +45,14 @@ public sealed class DatabaseFixture : IAsyncLifetime
     }
 }
 
-public sealed class LandingFactory(DatabaseFixture db) : WebApplicationFactory<Program>
+public sealed class LandingFactory(DatabaseFixture db, bool allowLoopback = true) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:App", db.ConnectionString);
         builder.UseSetting("StatusChecker:IntervalSeconds", "3600");
+        // The fake sites listen on loopback, which the site otherwise refuses to connect to.
+        builder.UseSetting("AddressGuard:AllowLoopback", allowLoopback ? "true" : "false");
         builder.UseEnvironment("Testing");
     }
 }
@@ -76,6 +78,7 @@ public sealed class FakeSite : IAsyncDisposable
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var app = builder.Build();
         app.MapGet("/ok", () => "fine");
+        app.MapGet("/redirect", (string to) => Results.Redirect(to));
         app.MapGet("/auth", () => Results.StatusCode(401));
         app.MapGet("/boom", () => Results.StatusCode(503));
         app.MapGet("/slow", async () =>

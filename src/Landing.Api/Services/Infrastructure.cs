@@ -32,12 +32,18 @@ public static class HttpClientSetup
 
     public static IServiceCollection AddLandingHttpClients(this IServiceCollection services)
     {
+        // Both clients connect through the guard. No proxy: it would do the connecting, unchecked.
+        services.AddOptions<AddressGuardOptions>();
+        services.AddSingleton<AddressGuard>();
+
         // Reachability checks only: LAN apps often use self-signed certs, and a cert problem
         // shouldn't make a running app look down. Nothing read from these responses is trusted.
         services.AddHttpClient(Probe, c => c.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            .ConfigurePrimaryHttpMessageHandler(provider => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,
+                UseProxy = false,
+                ConnectCallback = provider.GetRequiredService<AddressGuard>().ConnectAsync,
                 SslOptions = { RemoteCertificateValidationCallback = static (_, _, _, _) => true },
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             });
@@ -48,9 +54,11 @@ public static class HttpClientSetup
                 c.Timeout = Timeout.InfiniteTimeSpan;
                 c.DefaultRequestHeaders.UserAgent.ParseAdd("landing-bookmarks/1.0");
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            .ConfigurePrimaryHttpMessageHandler(provider => new SocketsHttpHandler
             {
                 AllowAutoRedirect = true,
+                UseProxy = false,
+                ConnectCallback = provider.GetRequiredService<AddressGuard>().ConnectAsync,
                 MaxAutomaticRedirections = 3,
                 AutomaticDecompression = DecompressionMethods.All,
                 SslOptions = { RemoteCertificateValidationCallback = static (_, _, _, _) => true },

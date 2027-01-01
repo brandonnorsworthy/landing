@@ -28,6 +28,7 @@ builder.Services.AddDbContext<LandingDb>(o => o.UseNpgsql(Connections.Harden(app
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<CheckerState>();
 builder.Services.AddLandingHttpClients();
+builder.Services.Configure<AddressGuardOptions>(builder.Configuration.GetSection("AddressGuard"));
 builder.Services.AddSingleton<SiteInspector>();
 builder.Services.AddSingleton<LinkProbe>();
 builder.Services.AddHostedService<StatusChecker>();
