@@ -282,27 +282,68 @@ button {
 /* The group's own color, the same as its heading. */
 .gc-terra {
   --group-color: oklch(58% 0.14 40);
+  --group-ink: oklch(45% 0.13 40);
 }
 .gc-amber {
   --group-color: oklch(55% 0.12 65);
+  --group-ink: oklch(45% 0.095 65);
 }
 .gc-moss {
   --group-color: oklch(50% 0.09 130);
+  --group-ink: oklch(43% 0.09 130);
 }
 .gc-teal {
   --group-color: oklch(52% 0.09 195);
+  --group-ink: oklch(44% 0.08 195);
 }
 .gc-plum {
   --group-color: oklch(50% 0.1 320);
+  --group-ink: oklch(44% 0.1 320);
 }
 .gc-rose {
   --group-color: oklch(50% 0.11 340);
+  --group-ink: oklch(44% 0.11 340);
 }
 .gc-sky {
   --group-color: oklch(50% 0.09 260);
+  --group-ink: oklch(44% 0.09 260);
 }
 .gc-clay {
   --group-color: oklch(50% 0.14 25);
+  --group-ink: oklch(44% 0.14 25);
+}
+/* Background tints. Text drawn straight on a tint is darkened to keep 4.5:1 for every pair. */
+.tint-terra {
+  background: oklch(93% 0.035 45);
+}
+.tint-amber {
+  background: oklch(94% 0.065 90);
+}
+.tint-moss {
+  background: oklch(93% 0.045 130);
+}
+.tint-teal {
+  background: oklch(93% 0.04 200);
+}
+.tint-plum {
+  background: oklch(92% 0.045 310);
+}
+.tint-rose {
+  background: oklch(93% 0.04 355);
+}
+.tint-sky {
+  background: oklch(93% 0.035 255);
+}
+.tint-clay {
+  background: oklch(90% 0.05 22);
+}
+.group.tinted > .sec {
+  color: var(--group-ink);
+}
+.group.tinted > .sec .count,
+.group.tinted .add-tile,
+.group.tinted .empty-group {
+  color: oklch(44% 0.03 55);
 }
 .group.framed {
   padding: 12px 10px;
@@ -1330,6 +1371,25 @@ button {
 }
 .pick-line.bd-none {
   height: 3px;
+}
+/* "none" takes its own row, so the eight tints line up under the eight colors. */
+.pick-grid.tints .pick:first-child {
+  grid-column: 1 / -1;
+}
+.pick-tint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-2);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.pick input:checked + .pick-tint {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
 }
 .editor-actions {
   display: flex;

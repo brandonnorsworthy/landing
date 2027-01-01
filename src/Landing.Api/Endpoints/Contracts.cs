@@ -6,7 +6,7 @@ public sealed record BoardDto(IReadOnlyList<GroupDto> Groups, CheckerDto Checker
 
 public sealed record CheckerDto(DateTimeOffset? LastRunAt, int IntervalSeconds);
 
-public sealed record GroupDto(int Id, string Name, GroupKind Kind, string Color, string BorderStyle, int SortOrder, IReadOnlyList<BookmarkDto> Bookmarks);
+public sealed record GroupDto(int Id, string Name, GroupKind Kind, string Color, string BorderStyle, string Background, int SortOrder, IReadOnlyList<BookmarkDto> Bookmarks);
 
 public sealed record BookmarkDto(
     int Id,
@@ -41,7 +41,8 @@ public sealed record BookmarkInput(
 public sealed record MoveInput(int GroupId, int Index);
 
 /// <summary>Create or edit a group. A look left out (or null) keeps the stored one; "none" clears it.</summary>
-public sealed record GroupInput(string? Name, GroupKind? Kind, string? Color, string? BorderStyle = null);
+public sealed record GroupInput(
+    string? Name, GroupKind? Kind, string? Color, string? BorderStyle = null, string? Background = null);
 
 public sealed record ReorderInput(IReadOnlyList<int>? Ids);
 

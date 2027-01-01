@@ -271,6 +271,53 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         Assert.Equal("none", (await GroupAsync(id)).BorderStyle);
     }
 
+    [Fact]
+    public async Task Group_background_defaults_to_none_and_can_be_set_kept_and_cleared()
+    {
+        var id = await CreateGroupAsync(new GroupInput("tint", null, "teal"));
+        Assert.Equal("none", (await GroupAsync(id)).Background);
+
+        foreach (var key in Palette.Keys)
+        {
+            var set = await _http.PutAsJsonAsync($"/api/groups/{id}", new GroupInput("tint", null, null, null, key), Json);
+            Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+            Assert.Equal(key, (await GroupAsync(id)).Background);
+        }
+
+        // Left out entirely, as an older caller would: the stored tint stays.
+        var keep = await _http.PutAsJsonAsync($"/api/groups/{id}", new { name = "tint renamed", color = "moss" });
+        Assert.Equal(HttpStatusCode.NoContent, keep.StatusCode);
+        Assert.Equal(Palette.Keys[^1], (await GroupAsync(id)).Background);
+
+        var clear = await _http.PutAsJsonAsync($"/api/groups/{id}", new GroupInput("tint", null, null, null, "none"), Json);
+        Assert.Equal(HttpStatusCode.NoContent, clear.StatusCode);
+        Assert.Equal("none", (await GroupAsync(id)).Background);
+
+        var created = await CreateGroupAsync(new GroupInput("born plum", null, "teal", null, "plum"));
+        Assert.Equal("plum", (await GroupAsync(created)).Background);
+    }
+
+    [Theory]
+    [InlineData("neon")]
+    [InlineData("Teal")]
+    [InlineData("")]
+    public async Task Rejects_unknown_group_background(string key)
+    {
+        var id = await CreateGroupAsync(new GroupInput("bad tint " + key, null, "teal"));
+        foreach (var res in new[]
+        {
+            await _http.PostAsJsonAsync("/api/groups", new GroupInput("another " + key, null, "teal", null, key), Json),
+            await _http.PutAsJsonAsync($"/api/groups/{id}", new GroupInput("bad tint " + key, null, null, null, key), Json),
+        })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+            var errors = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+            Assert.True(errors.TryGetProperty("background", out _));
+        }
+
+        Assert.Equal("none", (await GroupAsync(id)).Background);
+    }
+
     /// <summary>After a rollback the previous release inserts groups without the newer columns.</summary>
     [Fact]
     public async Task A_group_inserted_without_the_look_columns_gets_none()
@@ -286,6 +333,7 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
 
         var group = (await BoardAsync()).Groups.Single(g => g.Name == "old release");
         Assert.Equal("none", group.BorderStyle);
+        Assert.Equal("none", group.Background);
     }
 
     [Fact]
@@ -296,5 +344,6 @@ public sealed class BoardApiTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         var group = (await BoardAsync()).Groups.Single(g => g.Name == "made by a bookmark");
         Assert.Equal("none", group.BorderStyle);
+        Assert.Equal("none", group.Background);
     }
 }
